@@ -10,3 +10,4 @@ runs/**/*.sqlite
 runs/**/*.sqlite-*
 runs/_smoke*/
 .pytest_cache/
+runs/gpu_smoke/
