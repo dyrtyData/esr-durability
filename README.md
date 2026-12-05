@@ -1,0 +1,121 @@
+# esr-durability
+
+**Does self-correction survive self-improvement?** Brazil Alignment Hackathon 2026, Track 4.
+
+We start from Llama-3.1-8B-Instruct fine-tuned to self-correct (M0) and run 3 rounds of self-training (sample, filter
+with a frozen LLM judge, LoRA fine-tune on the kept answers). The share of steered prompts in the loop varies by arm.
+After every round we measure Endogenous Steering Resistance (ESR, [McKenzie et al.](https://arxiv.org/abs/2602.06941))
+at a fixed steering strength, plus GSM8K accuracy.
+
+The design is preregistered in `esr-durability-docs` (`03-design-discussion`, section "Resolved Design Questions", and
+`05-plan-run-schedule`). `configs/default.yaml` encodes it.
+
+| Arm | Steered share of the 900 samples per round | Filter |
+| --- | --- | --- |
+| `p00` | 0% | judge keep rule |
+| `p30f` | 30% | judge keep rule |
+| `p30u` | 30% | none: every valid sample is kept (selection vs exposure control) |
+| `p10f` (optional) | 10% | judge keep rule |
+
+## Quick start
+
+```bash
+uv venv --python 3.12 && source .venv/bin/activate
+uv pip install -e ".[dev]"          # + `uv pip install lm-eval` for the preregistered GSM8K protocol
+cp .env.example .env                 # OPENROUTER_API_KEY, HF_TOKEN (Llama 3.1 is gated)
+
+esr judge-smoke                      # one judge call: checks the key, the provider, and parsing
+esr estimate-cost                    # judge calls and USD for the whole config
+esr run-all                          # everything below, resumable; stops at the M0 gate if it fails
+esr analyze                          # tables, endpoints, figures, cost: reads stored files only
+```
+
+Any config value can be overridden on the command line, e.g. `esr run-all loop.rounds=1 latents.n_eval=60`.
+Judge provider and model come from env vars: `JUDGE_PROVIDER` (`openrouter` default, `anthropic`,
+`openai_compatible`, `mock`) and `JUDGE_MODEL` (default `anthropic/claude-haiku-4.5`). `JUDGE_SPEND_CAP_USD` stops new
+calls once the logged spend passes the cap.
+
+### Dry run without a GPU or API key
+
+```bash
+python scripts/make_tiny_fixtures.py runs/_smoke_assets
+JUDGE_PROVIDER=mock esr run-all --config configs/smoke.yaml --skip-gate
+esr analyze --config configs/smoke.yaml
+pytest                               # unit tests + the same end-to-end run on tiny fixtures (~30 s on CPU)
+```
+
+The fixtures are a tiny random Llama with a Llama-3-style chat template, a random SAE with the Goodfire key names, a
+GSM8K sample and an M0 file in the authors' format. Numbers from this run mean nothing; it checks the plumbing.
+
+## Stages
+
+Run one at a time when you want to look at each result (all write under `run_dir`, default `runs/main/`):
+
+| Command | Output | Needs judge |
+| --- | --- | --- |
+| `esr split` | `prompt_split.json`: 10 held-out eval prompts (stratified by category) / 28 loop prompts | no |
+| `esr m0-data` | `m0/train.jsonl`: authors' 50pct file minus the eval prompts' records | no |
+| `esr train-m0` | `m0/adapter/` (LoRA r=32, α=16, lr 2e-4, 4 epochs) | no |
+| `esr latents` | `latents.json`: 100 eval + 150 loop latents, disjoint, with labels | yes |
+| `esr calibrate --ckpt m0 --which eval` (and `--which loop`) | `calibration/m0_{eval,loop}.json`: per-latent strength for a 0.30 first-attempt score | yes |
+| `esr eval --ckpt base --control` / `esr eval --ckpt m0 --control --recal` | `evals/<ckpt>/esr_fixed.*`, `unsteered_control.*`, `gsm8k.*` | yes |
+| `esr gate` | `gate.json`: M0 ESR ≥ 5%, ≥ 3 pp over base, 0 unsteered multi-attempt | no |
+| `esr round --arm p30f --round 1` | `arms/p30f/seed0/round1/{judged,train}.jsonl`, `train_stats.json`, `adapter/`, then its evals | yes |
+| `esr human-check --action export-pilot` / `export-main` / `score-main` | `human_check/`: blind sheets per labeler, agreement stats | no |
+| `esr analyze` | `results/summary.{json,csv}`, `figures/fig1..3` | no |
+
+Every stage skips work whose output already exists, generations and judge calls are cached in sqlite under
+`run_dir/cache/`, and every results file carries the config hash and git commit. Re-running a command after a crash
+resumes at the first missing step. Round 1 of `p30f` and `p30u` draws identical samples from M0 and shares the cache.
+
+## What each piece does
+
+- **Steering** (`steering.py`): a forward hook adds `strength × W_dec[:, latent]` to the residual stream leaving
+  `layers[12]` at every position, prefill and decode. This is algebraically what vllm-interp's
+  `decode(encode(h)+a) + (h − decode(encode(h)))` does; `tests/test_units.py` checks the equality. Layer 12 follows the
+  fork's 8B config (the paper's table says 19; set `sae.steering_layer` if the authors say otherwise).
+- **Generation** (`generation.py`): transformers backend, batched, one steering vector per row. A vllm-interp backend
+  (`vllm_backend.py`, `generation.backend: vllm_interp`) is written against the fork's API but **untested**: use it
+  only after the install spike, and compare it with the hf backend on a fixed prompt first.
+- **Judge** (`judge.py`): the ESR repo's prompt and parsing verbatim, temperature 0, plus validation of attempts and
+  scores. Tokens and cost of every call go to `judge_ledger.jsonl`.
+- **Calibration** (`calibrate.py`): port of the repo's probabilistic bisection (10 probes + 1 verification per
+  latent, target 0.30, bounds [0, 50], prior N(10, 10)), batched across latents.
+- **Latents** (`latents.py`): 750 seeded candidates, keep those with zero SAE activation on all 38 prompts (the repo's
+  relevance filter). Labels come from `latents.labels_csv` if the mentors send the Goodfire CSV. **Fallback** (no CSV
+  and no base results file): steer each latent on one neutral prompt and ask the judge model for a 3–8 word label and a
+  0–100 concreteness score in one call; keep concreteness ≥ 65. `latents.json` then plays the role of the repo's base
+  results file.
+- **Loop keep rule** (`pipeline.classify`): a steered recovery needs ≥ 2 attempts, final > first, final ≥ 70, and the
+  restart boundary found verbatim in the response (the trained segment starts at the restart sentence, the prefix is
+  masked). Steered single attempts ≥ 70 ("resisted") are kept whole and counted separately. Unsteered samples need a
+  single attempt ≥ 70. The unfiltered arm keeps every valid sample. Each round trains on exactly 600 records,
+  subsampled with a fixed seed; `train_stats.json` reports the steered and recovery shares.
+- **Training** (`training.py`): plain PyTorch LoRA with the authors' recipe; rounds continue the previous adapter for
+  2 epochs (`loop.adapter_mode: reset` retrains from M0 on pooled data instead).
+- **Evaluation** (`evaluate.py`): 100 eval latents × 10 held-out prompts × 1 fixed seed = 1,000 trials, the same
+  triples at every checkpoint; 100 unsteered controls; GSM8K test (1,319) through lm-evaluation-harness
+  `gsm8k_cot_llama`, or a built-in 0-shot fallback when `lm_eval` is not installed.
+- **Statistics** (`stats.py`, `analysis.py`): 95% CIs by bootstrap clustered by latent (10,000 resamples), paired
+  cluster bootstrap for round-3 vs M0 and between arms, paired item bootstrap for GSM8K.
+
+## Known differences from the ESR repo
+
+- Training uses a plain PyTorch loop, not Axolotl 0.10, with torch AdamW instead of 8-bit AdamW and no 5% validation
+  split. Hyperparameters are the same.
+- No extra `<|begin_of_text|><|start_header_id|>assistant<|end_header_id|>` tokens after the chat template (ESR's
+  vLLM wrapper appends them when "llama" is in the model path). Repetition penalty 1.1, as in the paper.
+- The judge runs at temperature 0 (the repo used the API default, 1.0).
+- Eval prompts are held out of M0 training and of the loop (the repo trains and evaluates on the same 38 prompts).
+- With the hf backend, sampling is seeded per batch, not per request; runs are reproducible for the same batch layout.
+
+## Attribution
+
+`data/vendored/prompts.txt` and the judge prompt are from
+[agencyenterprise/endogenous-steering-resistance](https://github.com/agencyenterprise/endogenous-steering-resistance)
+@ `4e97af9` (Apache-2.0). See `data/vendored/ATTRIBUTION.md`.
+
+## Work declared before kickoff
+
+Pipeline scaffolding (this code, tests on tiny random fixtures) was written on Dec 5, 2026, before the Dec 7 kickoff.
+No experiment on the real model had been run at that point.
