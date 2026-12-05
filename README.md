@@ -17,6 +17,8 @@ The design is preregistered in `esr-durability-docs` (`03-design-discussion`, se
 | `p30u` | 30% | none: every valid sample is kept (selection vs exposure control) |
 | `p10f` (optional) | 10% | judge keep rule |
 
+New teammate? Start with [docs/ONBOARDING-diana.md](docs/ONBOARDING-diana.md).
+
 ## Quick start
 
 ```bash
@@ -24,6 +26,7 @@ uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -e ".[dev]"          # + `uv pip install lm-eval` for the preregistered GSM8K protocol
 cp .env.example .env                 # OPENROUTER_API_KEY, HF_TOKEN (Llama 3.1 is gated)
 
+python scripts/gpu_smoke.py          # first time on a GPU: real 8B + SAE checks, ~10 min (--no-judge without a key)
 esr judge-smoke                      # one judge call: checks the key, the provider, and parsing
 esr estimate-cost                    # judge calls and USD for the whole config
 esr run-all                          # everything below, resumable; stops at the M0 gate if it fails
