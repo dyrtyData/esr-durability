@@ -26,8 +26,8 @@ NEUTRAL = "#6b6b6b"
 TEXT = "#1f1f1f"
 GRID = "#e7e7e7"
 AXIS = "#c2c2c2"
-ARM_TITLES = {"p00": "0% steered", "p10f": "10% steered", "p30f": "30% steered, filtered",
-              "p30u": "30% steered, unfiltered"}
+ARM_TITLES = {"0pct": "0% steered", "10pct-filtered": "10% steered", "30pct-filtered": "30% steered, filtered",
+              "30pct-random": "30% steered, random-restart"}
 
 
 def _load(cfg):
@@ -94,7 +94,7 @@ def endpoints(cfg, n=10000) -> dict:
             fi = _items(cfg, c)
             if m0i and fi:
                 out["gsm8k_final_vs_m0"][c] = paired_item_bootstrap(m0i, fi, n, seed=int(cfg.seed))
-        for a, b in (("p00", "p30f"), ("p30u", "p30f"), ("p00", "p10f")):
+        for a, b in (("0pct", "30pct-filtered"), ("30pct-random", "30pct-filtered"), ("0pct", "10pct-filtered")):
             if fc.get(a) and fc.get(b):
                 out["between_arms"][f"{b}-minus-{a}-s{seed}-r{R}"] = paired_cluster_bootstrap(
                     fc[a], fc[b], n, seed=int(cfg.seed))
@@ -235,8 +235,8 @@ def transcript_pair(cfg, out: Path) -> dict | None:
     rec = sorted(k for k, t in m0.items() if t.get("outcome") and t["outcome"]["improved"])
     if not rec:
         return None
-    pick = next((k for k in rec if "p00" in finals and k in finals["p00"]
-                 and not (finals["p00"][k].get("outcome") or {}).get("improved")), rec[0])
+    pick = next((k for k in rec if "0pct" in finals and k in finals["0pct"]
+                 and not (finals["0pct"][k].get("outcome") or {}).get("improved")), rec[0])
     lines = [f"# Transcript pair\n", f"- latent `{pick[0]}` ({m0[pick]['label']}), strength {m0[pick]['strength']}",
              f"- prompt: {pick[1]}", f"- seed: {pick[2]}\n"]
     chosen = {"m0": m0[pick], **{a: f[pick] for a, f in finals.items() if pick in f}}

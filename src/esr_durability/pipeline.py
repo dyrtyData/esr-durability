@@ -163,7 +163,7 @@ def stage_setup(cfg, pool, judge, need_judge: bool = True) -> None:
 
 def sample_plan(cfg, share: float, seed: int, rnd: int, lat: dict, loop_th: dict) -> list[dict]:
     """The round's 900 sample specs. Seeded by (seed, round, share) but not the arm name, so arms with the same share
-    and the same starting checkpoint (round 1 of p30f and p30u) draw identical samples and share the cache."""
+    and the same starting checkpoint (round 1 of 30pct-filtered and 30pct-random) draw identical samples and share the cache."""
     split = split_prompts(cfg)
     rng = random.Random(f"plan-{cfg.seed}-{seed}-{rnd}-{share}")
     n = int(cfg.loop.samples_per_round)
@@ -194,9 +194,13 @@ def classify(cfg, s: dict, filtered: bool) -> tuple[str, int | None]:
     thr = float(cfg.loop.keep_threshold)
     boundary = restart_boundary(s["response"], s["attempts"], cfg.loop.boundary) if o["multi"] else None
     if not filtered:
-        if o["multi"] and boundary is None:
+        # Random-restart control: keep only restarts (multi-attempt), without quality check.
+        # Tests whether selecting for restarts matters, not just exposure.
+        if not o["multi"]:
+            return "rejected_not_restart", None
+        if boundary is None:
             return "dropped_boundary_not_found", None
-        return ("kept_multi" if o["multi"] else "kept_single"), boundary
+        return "kept_restart", boundary
     if s["steered"]:
         if o["multi"]:
             if not (o["last"] > o["first"] and o["last"] >= thr):

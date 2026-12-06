@@ -7,15 +7,15 @@ with a frozen LLM judge, LoRA fine-tune on the kept answers). The share of steer
 After every round we measure Endogenous Steering Resistance (ESR, [McKenzie et al.](https://arxiv.org/abs/2602.06941))
 at a fixed steering strength, plus GSM8K accuracy.
 
-The design is preregistered in `esr-durability-docs` (`03-design-discussion`, section "Resolved Design Questions", and
-`05-plan-run-schedule`). `configs/default.yaml` encodes it.
+The design is preregistered in `esr-durability-docs` (`03-design-discussion` and `04-structure-outline`).
+`configs/default.yaml` encodes it.
 
 | Arm | Steered share of the 900 samples per round | Filter |
 | --- | --- | --- |
-| `p00` | 0% | judge keep rule |
-| `p30f` | 30% | judge keep rule |
-| `p30u` | 30% | none: every valid sample is kept (selection vs exposure control) |
-| `p10f` (optional) | 10% | judge keep rule |
+| `0pct` | 0% | judge keep rule |
+| `30pct-filtered` | 30% | judge keep rule (correct restarts only) |
+| `30pct-random` | 30% | restarts only, no quality check (selection vs correctness control) |
+| `10pct-filtered` (optional) | 10% | judge keep rule |
 
 New teammate? Start with [docs/ONBOARDING-diana.md](docs/ONBOARDING-diana.md).
 
@@ -63,13 +63,13 @@ Run one at a time when you want to look at each result (all write under `run_dir
 | `esr calibrate --ckpt m0 --which eval` (and `--which loop`) | `calibration/m0_{eval,loop}.json`: per-latent strength for a 0.30 first-attempt score | yes |
 | `esr eval --ckpt base --control` / `esr eval --ckpt m0 --control --recal` | `evals/<ckpt>/esr_fixed.*`, `unsteered_control.*`, `gsm8k.*` | yes |
 | `esr gate` | `gate.json`: M0 ESR ≥ 5%, ≥ 3 pp over base, 0 unsteered multi-attempt | no |
-| `esr round --arm p30f --round 1` | `arms/p30f/seed0/round1/{judged,train}.jsonl`, `train_stats.json`, `adapter/`, then its evals | yes |
+| `esr round --arm 30pct-filtered --round 1` | `arms/30pct-filtered/seed0/round1/{judged,train}.jsonl`, `train_stats.json`, `adapter/`, then its evals | yes |
 | `esr human-check --action export-pilot` / `export-main` / `score-main` | `human_check/`: blind sheets per labeler, agreement stats | no |
 | `esr analyze` | `results/summary.{json,csv}`, `figures/fig1..3` | no |
 
 Every stage skips work whose output already exists, generations and judge calls are cached in sqlite under
 `run_dir/cache/`, and every results file carries the config hash and git commit. Re-running a command after a crash
-resumes at the first missing step. Round 1 of `p30f` and `p30u` draws identical samples from M0 and shares the cache.
+resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random` draws identical samples from M0 and shares the cache.
 
 ## What each piece does
 

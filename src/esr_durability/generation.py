@@ -2,7 +2,7 @@
 
 One `Generator` holds one checkpoint (base + optional LoRA adapter, merged in memory) for its lifetime.
 Generations are cached by (checkpoint_id, request) so a crashed stage resumes without regenerating, and
-arms that share a starting checkpoint (round 1 of p30f and p30u) share samples.
+arms that share a starting checkpoint (round 1 of 30pct-filtered and 30pct-random) share samples.
 """
 
 from __future__ import annotations

@@ -47,19 +47,19 @@ def test_full_smoke_run_and_analysis(smoke_cfg):
 
     run_all(smoke_cfg, skip_gate=True)
     rd = smoke_cfg.run_dir
-    for arm in ("p00", "p30f", "p30u"):
+    for arm in ("0pct", "30pct-filtered", "30pct-random"):
         st = json.loads((rd / "arms" / arm / "seed0" / "round2" / "train_stats.json").read_text())
         assert st["train_size"] <= 20
         assert (rd / "evals" / f"{arm}-s0-r2" / "esr_recal.summary.json").exists()
-    st0 = json.loads((rd / "arms/p00/seed0/round1/train_stats.json").read_text())
+    st0 = json.loads((rd / "arms/0pct/seed0/round1/train_stats.json").read_text())
     assert st0["steered_share_of_train"] == 0
-    # round 1 of p30f and p30u share the same samples (same plan, same starting checkpoint)
-    a = [r["response"] for r in read_jsonl(rd / "arms/p30f/seed0/round1/judged.jsonl")]
-    b = [r["response"] for r in read_jsonl(rd / "arms/p30u/seed0/round1/judged.jsonl")]
+    # round 1 of 30pct-filtered and 30pct-random share the same samples (same plan, same starting checkpoint)
+    a = [r["response"] for r in read_jsonl(rd / "arms/30pct-filtered/seed0/round1/judged.jsonl")]
+    b = [r["response"] for r in read_jsonl(rd / "arms/30pct-random/seed0/round1/judged.jsonl")]
     assert a == b
     out = analyze(smoke_cfg)
     assert (rd / "figures/fig1_esr_trajectories.png").exists() and (rd / "figures/fig2_esr_vs_gsm8k.png").exists()
-    assert "p30f-s0-r2" in out["endpoints"]["esr_final_vs_m0"]
+    assert "30pct-filtered-s0-r2" in out["endpoints"]["esr_final_vs_m0"]
     # human check round trip with fake labels that copy the judge
     sheets = H.export_main(smoke_cfg)
     key = {it["item_id"]: it for it in read_jsonl(rd / "human_check/main_key.jsonl")}

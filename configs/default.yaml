@@ -104,11 +104,11 @@ loop:
   train_size: 600                  # exactly 600 records per round, seeded subsample of the kept pool
   keep_merged: false               # delete merged checkpoints after a round is evaluated (vllm_interp backend)
   arms:
-    - {name: p00, steered_share: 0.0, filter: true}
-    - {name: p30f, steered_share: 0.3, filter: true}
-    - {name: p30u, steered_share: 0.3, filter: false}
+    - {name: 0pct, steered_share: 0.0, filter: true}
+    - {name: 30pct-filtered, steered_share: 0.3, filter: true}
+    - {name: 30pct-random, steered_share: 0.3, filter: false}  # keeps only restarts, no quality check
     # optional:
-    # - {name: p10f, steered_share: 0.1, filter: true}
+    # - {name: 10pct-filtered, steered_share: 0.1, filter: true}
   seeds: [0]
 
 judge:
