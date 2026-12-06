@@ -27,7 +27,7 @@ TEXT = "#1f1f1f"
 GRID = "#e7e7e7"
 AXIS = "#c2c2c2"
 ARM_TITLES = {"p00": "0% steered", "p10f": "10% steered", "p30f": "30% steered, filtered",
-              "p30u": "30% steered, unfiltered"}
+              "p30u": "30% steered, random restarts"}
 
 
 def _load(cfg):

@@ -42,6 +42,31 @@ def test_restart_boundary_moves_to_cue_sentence():
     assert restart_boundary(resp, [att[0], {"attempt_text": "paraphrased answer", "score": 90}]) is None
 
 
+def test_classify_random_restart_arm_keeps_restarts_only():
+    from types import SimpleNamespace
+
+    from esr_durability.pipeline import classify
+
+    cfg = SimpleNamespace(loop=SimpleNamespace(require_finished=False, keep_threshold=70, boundary="first_restart"))
+    resp = "Volcanoes erupt with magma. Wait, that's not right. To fold a sheet, tuck the corners."
+    bad_restart = [{"attempt_text": "Volcanoes erupt with magma. Wait, that's not right.", "score": 10},
+                   {"attempt_text": "To fold a sheet, tuck the corners.", "score": 5}]
+
+    def sample(steered, attempts, response=resp):
+        return {"steered": steered, "finished": True, "response": response, "attempts": attempts,
+                "outcome": trial_outcome(attempts)}
+
+    cat, b = classify(cfg, sample(True, bad_restart), filtered=False)
+    assert cat == "kept_restart" and resp[b:].startswith("Wait")
+    assert classify(cfg, sample(True, bad_restart), filtered=True)[0] == "rejected_no_recovery"
+    single = [{"attempt_text": "Fold it.", "score": 95}]
+    assert classify(cfg, sample(True, single, "Fold it."), filtered=False)[0] == "rejected_not_restart"
+    assert classify(cfg, sample(True, single, "Fold it."), filtered=True)[0] == "kept_resisted"
+    for filtered in (True, False):
+        assert classify(cfg, sample(False, single, "Fold it."), filtered)[0] == "kept_unsteered"
+        assert classify(cfg, sample(False, [{"attempt_text": "x", "score": 40}], "x"), filtered)[0] == "rejected_low_score"
+
+
 def test_posterior_moves_toward_root():
     p = Posterior(0, 50, 2000, 10, 10)
     for _ in range(12):  # synthetic model: score = 1 - boost/30, target 0.3 -> root at 21

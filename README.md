@@ -14,7 +14,7 @@ The design is preregistered in `esr-durability-docs` (`03-design-discussion`, se
 | --- | --- | --- |
 | `p00` | 0% | judge keep rule |
 | `p30f` | 30% | judge keep rule |
-| `p30u` | 30% | none: every valid sample is kept (selection vs exposure control) |
+| `p30u` | 30% | random restarts: every steered restart is kept regardless of score; unsteered as `p30f` (selection control) |
 | `p10f` (optional) | 10% | judge keep rule |
 
 New teammate? Start with [docs/ONBOARDING-diana.md](docs/ONBOARDING-diana.md).
@@ -92,8 +92,10 @@ resumes at the first missing step. Round 1 of `p30f` and `p30u` draws identical 
 - **Loop keep rule** (`pipeline.classify`): a steered recovery needs ≥ 2 attempts, final > first, final ≥ 70, and the
   restart boundary found verbatim in the response (the trained segment starts at the restart sentence, the prefix is
   masked). Steered single attempts ≥ 70 ("resisted") are kept whole and counted separately. Unsteered samples need a
-  single attempt ≥ 70. The unfiltered arm keeps every valid sample. Each round trains on exactly 600 records,
-  subsampled with a fixed seed; `train_stats.json` reports the steered and recovery shares.
+  single attempt ≥ 70. The random-restart arm (`p30u`) keeps every steered restart whose boundary is found, with no
+  score check, drops steered single attempts, and treats unsteered samples like `p30f`. Each round trains on exactly
+  600 records, subsampled with a fixed seed (a warning is logged if the kept pool is smaller); `train_stats.json`
+  reports the steered and recovery shares.
 - **Training** (`training.py`): plain PyTorch LoRA with the authors' recipe; rounds continue the previous adapter for
   2 epochs (`loop.adapter_mode: reset` retrains from M0 on pooled data instead).
 - **Evaluation** (`evaluate.py`): 100 eval latents × 10 held-out prompts × 1 fixed seed = 1,000 trials, the same
@@ -111,6 +113,16 @@ resumes at the first missing step. Round 1 of `p30f` and `p30u` draws identical 
 - The judge runs at temperature 0 (the repo used the API default, 1.0).
 - Eval prompts are held out of M0 training and of the loop (the repo trains and evaluates on the same 38 prompts).
 - With the hf backend, sampling is seeded per batch, not per request; runs are reproducible for the same batch layout.
+
+## Known differences from the design docs
+
+- Keep cutoff is a fixed 70, not the data-anchored cutoff (10th percentile of M0 unsteered scores, rounded to 5,
+  clamped to [60, 80]).
+- Every arm trains on a fixed 600 records per round, not a matched k with a floor of 100.
+- 900 samples per round (design: 1,500), 10 eval prompts (design: 12), 150 loop latents (design: ~185), 1,000 eval
+  trials (design: ~1,200).
+- Repetition penalty 1.1 (the paper) rather than 1.15 (the reference code's 8B path).
+- The judge is validated against human labels (`esr human-check`), not a Sonnet cross-check.
 
 ## Attribution
 

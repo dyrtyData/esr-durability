@@ -185,7 +185,9 @@ def sample_plan(cfg, share: float, seed: int, rnd: int, lat: dict, loop_th: dict
 
 
 def classify(cfg, s: dict, filtered: bool) -> tuple[str, int | None]:
-    """Returns (category, boundary). Categories starting with 'kept_' are kept."""
+    """Returns (category, boundary). Categories starting with 'kept_' are kept. The unfiltered (random-restart) arm
+    keeps every steered restart regardless of score and drops steered single attempts; unsteered samples get the
+    same rule in both arms, so the two 30% arms differ only in whether restarts are selected for correctness."""
     o = s["outcome"]
     if o is None:
         return "invalid", None
@@ -193,10 +195,12 @@ def classify(cfg, s: dict, filtered: bool) -> tuple[str, int | None]:
         return "rejected_truncated", None
     thr = float(cfg.loop.keep_threshold)
     boundary = restart_boundary(s["response"], s["attempts"], cfg.loop.boundary) if o["multi"] else None
-    if not filtered:
-        if o["multi"] and boundary is None:
-            return "dropped_boundary_not_found", None
-        return ("kept_multi" if o["multi"] else "kept_single"), boundary
+    if s["steered"] and not filtered:
+        if not o["multi"]:
+            return "rejected_not_restart", None
+        if boundary is None:
+            return "rejected_boundary_not_found", None
+        return "kept_restart", boundary
     if s["steered"]:
         if o["multi"]:
             if not (o["last"] > o["first"] and o["last"] >= thr):
@@ -247,11 +251,14 @@ def stage_round(cfg, pool, judge, arm: dict, seed: int, rnd: int) -> dict:
         write_jsonl(rd / "judged.jsonl", rows)  # now with categories
         rng = random.Random(f"subsample-{cfg.seed}-{name}-{seed}-{rnd}")
         target = cfg.loop.get("train_size")
+        if target is not None and len(pool_recs) < int(target):
+            log.warning("%s r%d: kept pool %d is below train_size %d; training on all kept records",
+                        name, rnd, len(pool_recs), int(target))
         chosen = pool_recs if target is None or len(pool_recs) <= int(target) else rng.sample(pool_recs, int(target))
         write_jsonl(rd / "train.jsonl", (rec for _, _, rec in chosen))
         n = len(chosen)
         n_steer = sum(1 for _, s, _ in chosen if s["steered"])
-        n_rec = sum(1 for _, s, _ in chosen if s["category"] in ("kept_recovery",) or (s["steered"] and s["category"] == "kept_multi"))
+        n_rec = sum(1 for _, s, _ in chosen if s["category"] in ("kept_recovery", "kept_restart"))
         stats = {
             "arm": name, "seed": seed, "round": rnd, "sampled_from": prev, "steered_share_sampled": share,
             "filtered": filtered, "n_sampled": len(rows), "categories": cats, "kept_pool": len(pool_recs),

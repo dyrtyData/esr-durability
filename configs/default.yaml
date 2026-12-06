@@ -106,7 +106,7 @@ loop:
   arms:
     - {name: p00, steered_share: 0.0, filter: true}
     - {name: p30f, steered_share: 0.3, filter: true}
-    - {name: p30u, steered_share: 0.3, filter: false}
+    - {name: p30u, steered_share: 0.3, filter: false}   # steered: every restart, no score check; unsteered: as p30f
     # optional:
     # - {name: p10f, steered_share: 0.1, filter: true}
   seeds: [0]
