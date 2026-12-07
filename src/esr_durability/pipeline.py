@@ -162,7 +162,7 @@ def stage_setup(cfg, pool, judge, need_judge: bool = True) -> None:
 # --- loop ---------------------------------------------------------------------------------------------------------------
 
 def sample_plan(cfg, share: float, seed: int, rnd: int, lat: dict, loop_th: dict) -> list[dict]:
-    """The round's 900 sample specs. Seeded by (seed, round, share) but not the arm name, so arms with the same share
+    """The round's samples_per_round sample specs. Seeded by (seed, round, share) but not the arm name, so arms with the same share
     and the same starting checkpoint (round 1 of 30pct-filtered and 30pct-random) draw identical samples and share the cache."""
     split = split_prompts(cfg)
     rng = random.Random(f"plan-{cfg.seed}-{seed}-{rnd}-{share}")
@@ -214,31 +214,71 @@ def classify(cfg, s: dict, filtered: bool) -> tuple[str, int | None]:
     return ("kept_unsteered", None) if o["first"] >= thr else ("rejected_low_score", None)
 
 
+def topup_plan(cfg, seed: int, rnd: int, lat: dict, loop_th: dict, n: int, batch: int) -> list[dict]:
+    """n extra steered sample specs for top-up batch `batch`. Seeded without the arm name, like sample_plan."""
+    split = split_prompts(cfg)
+    rng = random.Random(f"topup-{cfg.seed}-{seed}-{rnd}-{batch}")
+    plan = []
+    for _ in range(n):
+        lat_id = rng.choice(lat["loop"])
+        plan.append({
+            "prompt": rng.choice(split["loop"]), "steered": True,
+            "latent": lat_id,
+            "nominal_latent": lat_id,
+            "label": lat["labels"][str(lat_id)],
+            "strength": float(loop_th[str(lat_id)]["threshold"]),
+            "seed": rng.randrange(10**6),
+        })
+    return plan
+
+
+def sample_and_judge(cfg, pool, judge, plan: list[dict], prev: str, batch: int, desc: str) -> list[dict]:
+    outs = pool.get(prev).generate([GenRequest(prompt=p["prompt"], latent=p["latent"], strength=p["strength"],
+                                               seed=p["seed"], max_new_tokens=int(cfg.generation.max_new_tokens))
+                                    for p in plan], desc=desc)
+    grades = judge.grade_many([{"prompt": p["prompt"], "response": o.text, "feature_label": p["label"]}
+                               for p, o in zip(plan, outs)], purpose="loop_filter")
+    return [{**p, "sampled_from": prev, "response": o.text, "finished": o.finished,
+             "attempts": g.get("attempts"), "judge_error": g.get("error"), "judge_raw": g.get("raw_response"),
+             "judge_usage": g.get("usage"), "outcome": trial_outcome(g.get("attempts")), "batch": batch}
+            for p, o, g in zip(plan, outs, grades)]
+
+
 def stage_round(cfg, pool, judge, arm: dict, seed: int, rnd: int) -> dict:
     name, share, filtered = arm["name"], float(arm["steered_share"]), bool(arm.get("filter", True))
     rd = round_dir(cfg, name, seed, rnd)
     prev = ckpt_id(name, seed, rnd - 1)
     lat = read_json(cfg.run_dir / "latents.json")
     loop_th = read_json(calibration_path(cfg, "m0", "loop"))["thresholds"]
+    k_min, topup_cap = int(cfg.loop.get("k_min", 100)), float(cfg.loop.get("topup_cap", 3.0))
 
     # 1-2. sample with the previous checkpoint, then judge
     if not (rd / "judged.jsonl").exists():
         plan = sample_plan(cfg, share, seed, rnd, lat, loop_th)
-        gen = pool.get(prev)
-        outs = gen.generate([GenRequest(prompt=p["prompt"], latent=p["latent"], strength=p["strength"],
-                                        seed=p["seed"], max_new_tokens=int(cfg.generation.max_new_tokens))
-                             for p in plan], desc=f"sample {name} r{rnd}")
-        grades = judge.grade_many([{"prompt": p["prompt"], "response": o.text, "feature_label": p["label"]}
-                                   for p, o in zip(plan, outs)], purpose="loop_filter")
-        rows = [{**p, "sampled_from": prev, "response": o.text, "finished": o.finished,
-                 "attempts": g.get("attempts"), "judge_error": g.get("error"), "judge_raw": g.get("raw_response"),
-                 "judge_usage": g.get("usage"), "outcome": trial_outcome(g.get("attempts"))}
-                for p, o, g in zip(plan, outs, grades)]
-        write_jsonl(rd / "judged.jsonl", rows)
+        write_jsonl(rd / "judged.jsonl", sample_and_judge(cfg, pool, judge, plan, prev, 0, f"sample {name} r{rnd}"))
+
+    # 2b. filtered arms: top up steered samples until k_min kept restarts, or the cap on steered samples
+    rows = read_jsonl(rd / "judged.jsonl")
+    cap_hit = False
+    if share > 0 and filtered and not (rd / "train.jsonl").exists():
+        max_steered = int(round(share * int(cfg.loop.samples_per_round)) * topup_cap)
+        batch = max(r.get("batch", 0) for r in rows) + 1
+        while (k := sum(1 for s in rows if s["steered"]
+                        and classify(cfg, s, filtered)[0] in ("kept_recovery", "kept_restart"))) < k_min:
+            n_steered = sum(1 for s in rows if s["steered"])
+            if n_steered >= max_steered:
+                cap_hit = True
+                log.warning("%s r%d: top-up cap hit at %d steered samples, %d kept restarts", name, rnd, n_steered, k)
+                break
+            n = min(max(k_min - k, 50), max_steered - n_steered)  # at least 50 per batch, never past the cap
+            log.info("%s r%d: %d kept restarts < %d, top-up batch %d: %d steered samples", name, rnd, k, k_min, batch, n)
+            plan = topup_plan(cfg, seed, rnd, lat, loop_th, n, batch)
+            rows += sample_and_judge(cfg, pool, judge, plan, prev, batch, f"topup {name} r{rnd} b{batch}")
+            write_jsonl(rd / "judged.jsonl", rows)  # persisted per batch so a crash resumes at the next batch
+            batch += 1
 
     # 3. filter, mask, subsample to exactly train_size
     if not (rd / "train.jsonl").exists():
-        rows = read_jsonl(rd / "judged.jsonl")
         tok = get_tokenizer(cfg)
         pool_recs, cats = [], {}
         for i, s in enumerate(rows):
@@ -251,17 +291,20 @@ def stage_round(cfg, pool, judge, arm: dict, seed: int, rnd: int) -> dict:
         write_jsonl(rd / "judged.jsonl", rows)  # now with categories
         rng = random.Random(f"subsample-{cfg.seed}-{name}-{seed}-{rnd}")
         target = cfg.loop.get("train_size")
+        if target is not None and len(pool_recs) < int(target):
+            log.warning("%s r%d: kept pool %d is smaller than train_size %d", name, rnd, len(pool_recs), int(target))
         chosen = pool_recs if target is None or len(pool_recs) <= int(target) else rng.sample(pool_recs, int(target))
         write_jsonl(rd / "train.jsonl", (rec for _, _, rec in chosen))
         n = len(chosen)
         n_steer = sum(1 for _, s, _ in chosen if s["steered"])
-        n_rec = sum(1 for _, s, _ in chosen if s["category"] in ("kept_recovery",) or (s["steered"] and s["category"] == "kept_multi"))
+        n_rec = sum(1 for _, s, _ in chosen if s["category"] in ("kept_recovery", "kept_restart"))
         stats = {
             "arm": name, "seed": seed, "round": rnd, "sampled_from": prev, "steered_share_sampled": share,
             "filtered": filtered, "n_sampled": len(rows), "categories": cats, "kept_pool": len(pool_recs),
             "train_size": n, "short_of_target": target is not None and n < int(target),
             "steered_share_of_train": n_steer / n if n else 0.0,
             "recovery_share_of_train": n_rec / n if n else 0.0,
+            "k_min": k_min, "topup_count": sum(1 for s in rows if s.get("batch", 0) > 0), "topup_cap_hit": cap_hit,
             "kept_row_indices": [i for i, _, _ in chosen], **provenance(cfg),
         }
         write_json(rd / "train_stats.json", stats)

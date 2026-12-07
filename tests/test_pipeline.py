@@ -53,10 +53,14 @@ def test_full_smoke_run_and_analysis(smoke_cfg):
         assert (rd / "evals" / f"{arm}-s0-r2" / "esr_recal.summary.json").exists()
     st0 = json.loads((rd / "arms/0pct/seed0/round1/train_stats.json").read_text())
     assert st0["steered_share_of_train"] == 0
-    # round 1 of 30pct-filtered and 30pct-random share the same samples (same plan, same starting checkpoint)
-    a = [r["response"] for r in read_jsonl(rd / "arms/30pct-filtered/seed0/round1/judged.jsonl")]
+    # round 1 of 30pct-filtered and 30pct-random share the same planned samples (same plan, same starting checkpoint);
+    # only the filtered arm tops up
+    a = [r["response"] for r in read_jsonl(rd / "arms/30pct-filtered/seed0/round1/judged.jsonl") if r["batch"] == 0]
     b = [r["response"] for r in read_jsonl(rd / "arms/30pct-random/seed0/round1/judged.jsonl")]
     assert a == b
+    # smoke plans 12 steered samples, far below k_min=100, so the filtered arm tops up to the 3x cap and stops there
+    stf = json.loads((rd / "arms/30pct-filtered/seed0/round1/train_stats.json").read_text())
+    assert stf["topup_count"] == 24 and stf["topup_cap_hit"] and stf["n_sampled"] == 40 + 24
     out = analyze(smoke_cfg)
     assert (rd / "figures/fig1_esr_trajectories.png").exists() and (rd / "figures/fig2_esr_vs_gsm8k.png").exists()
     assert "30pct-filtered-s0-r2" in out["endpoints"]["esr_final_vs_m0"]

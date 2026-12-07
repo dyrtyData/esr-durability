@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="esr", description=__doc__)
     ap.add_argument("command", choices=[
         "split", "m0-data", "train-m0", "latents", "calibrate", "eval", "gate", "round", "arm", "run-all",
-        "analyze", "estimate-cost", "judge-smoke", "human-check",
+        "analyze", "estimate-cost", "judge-smoke", "human-check", "set-cutoff",
     ])
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--ckpt", default="m0", help="base | m0 | <arm>-s<seed>-r<round>")
@@ -52,6 +52,9 @@ def main(argv=None) -> int:
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--skip-gate", action="store_true")
     ap.add_argument("--action", default="export-main", help="human-check: export-pilot | export-main | score-pilot | score-main")
+    ap.add_argument("--n-samples", type=int, default=200, help="set-cutoff: unsteered M0 samples")
+    ap.add_argument("--output", default="data/filter_config.json", help="set-cutoff: output file")
+    ap.add_argument("--dry-run", action="store_true", help="set-cutoff: print, don't write")
     ap.add_argument("overrides", nargs="*", help="config overrides such as loop.rounds=1")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stdout)
@@ -90,6 +93,14 @@ def main(argv=None) -> int:
         fn = {"export-pilot": H.export_pilot, "export-main": H.export_main,
               "score-pilot": lambda cfg: H.score(cfg, "pilot"), "score-main": lambda cfg: H.score(cfg, "main")}
         _print(fn[args.action](cfg))
+    elif c == "set-cutoff":
+        import subprocess
+
+        cmd = [sys.executable, "scripts/set_filter_cutoff.py", "--config", args.config,
+               "--n-samples", str(args.n_samples), "--output", args.output]
+        if args.dry_run:
+            cmd.append("--dry-run")
+        subprocess.run(cmd, check=True)
     else:
         from .judge import Judge
 

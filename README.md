@@ -10,7 +10,7 @@ at a fixed steering strength, plus GSM8K accuracy.
 The design is preregistered in `esr-durability-docs` (`03-design-discussion` and `04-structure-outline`).
 `configs/default.yaml` encodes it.
 
-| Arm | Steered share of the 900 samples per round | Filter |
+| Arm | Steered share of the 1,500 samples per round | Filter |
 | --- | --- | --- |
 | `0pct` | 0% | judge keep rule |
 | `30pct-filtered` | 30% | judge keep rule (correct restarts only) |
@@ -63,6 +63,7 @@ Run one at a time when you want to look at each result (all write under `run_dir
 | `esr calibrate --ckpt m0 --which eval` (and `--which loop`) | `calibration/m0_{eval,loop}.json`: per-latent strength for a 0.30 first-attempt score | yes |
 | `esr eval --ckpt base --control` / `esr eval --ckpt m0 --control --recal` | `evals/<ckpt>/esr_fixed.*`, `unsteered_control.*`, `gsm8k.*` | yes |
 | `esr gate` | `gate.json`: M0 ESR ≥ 5%, ≥ 3 pp over base, 0 unsteered multi-attempt | no |
+| `esr set-cutoff` | `data/filter_config.json`: data-anchored keep threshold from 200 unsteered M0 samples; copy it into `loop.keep_threshold` | yes |
 | `esr round --arm 30pct-filtered --round 1` | `arms/30pct-filtered/seed0/round1/{judged,train}.jsonl`, `train_stats.json`, `adapter/`, then its evals | yes |
 | `esr human-check --action export-pilot` / `export-main` / `score-main` | `human_check/`: blind sheets per labeler, agreement stats | no |
 | `esr analyze` | `results/summary.{json,csv}`, `figures/fig1..3` | no |
@@ -92,8 +93,11 @@ resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random
 - **Loop keep rule** (`pipeline.classify`): a steered recovery needs ≥ 2 attempts, final > first, final ≥ 70, and the
   restart boundary found verbatim in the response (the trained segment starts at the restart sentence, the prefix is
   masked). Steered single attempts ≥ 70 ("resisted") are kept whole and counted separately. Unsteered samples need a
-  single attempt ≥ 70. The unfiltered arm keeps every valid sample. Each round trains on exactly 600 records,
-  subsampled with a fixed seed; `train_stats.json` reports the steered and recovery shares.
+  single attempt ≥ 70. The unfiltered arm keeps every valid sample. 70 is `loop.keep_threshold`; `esr set-cutoff`
+  computes the data-anchored value from M0. If a filtered arm has fewer than `loop.k_min` (100) kept restarts, it
+  generates more steered samples in batches until it does or steered samples reach `loop.topup_cap` (3×) the planned
+  count. Each round trains on exactly 600 records, subsampled with a fixed seed; `train_stats.json` reports the steered
+  and recovery shares, the top-up count and whether the cap was hit.
 - **Training** (`training.py`): plain PyTorch LoRA with the authors' recipe; rounds continue the previous adapter for
   2 epochs (`loop.adapter_mode: reset` retrains from M0 on pooled data instead).
 - **Evaluation** (`evaluate.py`): 100 eval latents × 10 held-out prompts × 1 fixed seed = 1,000 trials, the same
@@ -103,6 +107,14 @@ resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random
   cluster bootstrap for round-3 vs M0 and between arms, paired item bootstrap for GSM8K.
 
 ## Known differences from the ESR repo
+
+| Setting | ESR repo | This experiment | Reason |
+|---------|----------|-----------------|--------|
+| Repetition penalty | 1.1 (paper) / 1.15 (code) | 1.1 | Match paper |
+| Filter cutoff | None | Data-anchored (10th pct of M0 unsteered, `esr set-cutoff`); 70 until set | Principled threshold |
+| Training backend | Axolotl | PyTorch LoRA | Same hyperparams, simpler |
+| Judge temperature | 1.0 (API default) | 0.0 | Deterministic |
+| Eval/loop prompt split | Same 38 | 10 held out | Avoid training on eval prompts |
 
 - Training uses a plain PyTorch loop, not Axolotl 0.10, with torch AdamW instead of 8-bit AdamW and no 5% validation
   split. Hyperparameters are the same.
