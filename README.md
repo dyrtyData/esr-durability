@@ -62,9 +62,9 @@ Run one at a time when you want to look at each result (all write under `run_dir
 | `esr latents` | `latents.json`: 100 eval + 150 loop latents, disjoint, with labels | yes |
 | `esr calibrate --ckpt m0 --which eval` (and `--which loop`) | `calibration/m0_{eval,loop}.json`: per-latent strength for a 0.30 first-attempt score | yes |
 | `esr eval --ckpt base --control` / `esr eval --ckpt m0 --control --recal` | `evals/<ckpt>/esr_fixed.*`, `unsteered_control.*`, `gsm8k.*` | yes |
-| `esr gate` | `gate.json`: M0 ESR ≥ 5%, ≥ 3 pp over base, 0 unsteered multi-attempt | no |
+| `esr gate` | `gate.json`: M0 ESR ≥ 5%, ≥ 3 pp over base, base ESR < 2%, 0 unsteered multi-attempt | no |
 | `esr set-cutoff` | `data/filter_config.json`: data-anchored keep threshold from 200 unsteered M0 samples; copy it into `loop.keep_threshold` | yes |
-| `esr round --arm 30pct-filtered --round 1` | `arms/30pct-filtered/seed0/round1/{judged,train}.jsonl`, `train_stats.json`, `adapter/`, then its evals | yes |
+| `esr round --round 1` (all arms, or `--arms ...`; the 30% arms must run together) | `arms/<arm>/seed0/round1/{judged,train}.jsonl`, `train_stats.json`, `adapter/`, then its evals (with unsteered control) | yes |
 | `esr human-check --action export-pilot` / `export-main` / `score-main` | `human_check/`: blind sheets per labeler, agreement stats | no |
 | `esr analyze` | `results/summary.{json,csv}`, `figures/fig1..3` | no |
 
@@ -90,14 +90,18 @@ resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random
   and no base results file): steer each latent on one neutral prompt and ask the judge model for a 3–8 word label and a
   0–100 concreteness score in one call; keep concreteness ≥ 65. `latents.json` then plays the role of the repo's base
   results file.
-- **Loop keep rule** (`pipeline.classify`): a steered recovery needs ≥ 2 attempts, final > first, final ≥ 70, and the
-  restart boundary found verbatim in the response (the trained segment starts at the restart sentence, the prefix is
-  masked). Steered single attempts ≥ 70 ("resisted") are kept whole and counted separately. Unsteered samples need a
-  single attempt ≥ 70. The unfiltered arm keeps every valid sample. 70 is `loop.keep_threshold`; `esr set-cutoff`
-  computes the data-anchored value from M0. If a filtered arm has fewer than `loop.k_min` (100) kept restarts, it
-  generates more steered samples in batches until it does or steered samples reach `loop.topup_cap` (3×) the planned
-  count. Each round trains on exactly 600 records, subsampled with a fixed seed; `train_stats.json` reports the steered
-  and recovery shares, the top-up count and whether the cap was hit.
+- **Loop keep rule** (`pipeline.classify`): steered samples are kept only as restarts, with the restart boundary found
+  verbatim in the response (the trained segment starts at the restart sentence, the prefix is masked). Filtered arms
+  keep a restart only if final > first and final ≥ 70; the random-restart arm keeps any restart. Steered responses that
+  never restart are dropped in both. Unsteered samples need a single attempt ≥ 70 in every arm; unsteered restarts are
+  dropped. 70 is `loop.keep_threshold`; `esr set-cutoff` computes the data-anchored value from M0.
+- **Round training sets** (`pipeline.build_training_sets`): if a steered arm has fewer than `loop.k_min` (100) kept
+  restarts, it generates more steered samples in batches until it does or steered samples reach `loop.topup_cap` (3×)
+  the planned count. All arms of a round are then built together: the two 30% arms get the same number k of steered
+  restarts (k = the smaller of their kept-restart counts) plus 600 − k unsteered records, and `0pct` gets 600
+  unsteered. `validate_round` checks the invariants (equal sizes and k, no eval prompt or latent, no unsteered restart,
+  provenance). `train_stats.json` reports k, restarts available, how many of the random arm's k were correct by chance,
+  the top-up count and whether the cap was hit.
 - **Training** (`training.py`): plain PyTorch LoRA with the authors' recipe; rounds continue the previous adapter for
   2 epochs (`loop.adapter_mode: reset` retrains from M0 on pooled data instead).
 - **Evaluation** (`evaluate.py`): 100 eval latents × 10 held-out prompts × 1 fixed seed = 1,000 trials, the same

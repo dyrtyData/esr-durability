@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import os
 import sqlite3
@@ -56,6 +57,19 @@ def git_sha() -> str:
         return sha + ("-dirty" if dirty else "")
     except Exception:
         return "unknown"
+
+
+def adapter_fingerprint(adapter: str | None) -> str:
+    """Short hash of the adapter weights. Part of the generation cache key, so an adapter retrained at the same path
+    (e.g. M0 redone on the 60pct file) never reuses the old adapter's generations."""
+    if adapter is None:
+        return "none"
+    h = hashlib.sha256()
+    for p in sorted(Path(adapter).glob("adapter_model.*")):
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 24), b""):
+                h.update(chunk)
+    return h.hexdigest()[:12]
 
 
 def provenance(cfg) -> dict:

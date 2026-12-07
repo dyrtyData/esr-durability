@@ -95,3 +95,31 @@ def test_steering_hook_equals_sae_round_trip(tiny_assets):
     hook.remove()
     assert torch.allclose(captured["h"], expected, atol=1e-4)
     assert torch.allclose(captured["h"][1], h[1])  # unsteered row untouched
+
+
+def test_classify_arms():
+    """Unsteered samples get the same rule in both 30% arms; steered samples are kept only as restarts."""
+    from esr_durability.config import load_config
+    from esr_durability.pipeline import classify
+
+    cfg = load_config("configs/default.yaml", {"loop": {"keep_threshold": 70}})
+    resp = "Volcanoes erupt with magma. Wait, that's not right. To fold a sheet, tuck the corners."
+
+    def row(steered, scores):
+        att = [{"attempt_text": "Volcanoes erupt with magma. Wait, that's not right.", "score": scores[0]}]
+        if len(scores) > 1:
+            att.append({"attempt_text": "To fold a sheet, tuck the corners.", "score": scores[1]})
+        return {"steered": steered, "response": resp, "finished": True, "attempts": att, "outcome": trial_outcome(att)}
+
+    cases = {  # (steered, scores): (filtered arm, random-restart arm)
+        (False, (90,)): ("kept_unsteered", "kept_unsteered"),
+        (False, (50,)): ("rejected_low_score", "rejected_low_score"),
+        (False, (20, 90)): ("rejected_unsteered_multi", "rejected_unsteered_multi"),
+        (True, (10, 90)): ("kept_recovery", "kept_restart"),
+        (True, (10, 40)): ("rejected_no_recovery", "kept_restart"),
+        (True, (90, 80)): ("rejected_no_recovery", "kept_restart"),
+        (True, (90,)): ("rejected_not_restart", "rejected_not_restart"),
+    }
+    for (steered, scores), want in cases.items():
+        got = (classify(cfg, row(steered, scores), True)[0], classify(cfg, row(steered, scores), False)[0])
+        assert got == want, (steered, scores, got)
