@@ -128,16 +128,6 @@ resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random
 - Eval prompts are held out of M0 training and of the loop (the repo trains and evaluates on the same 38 prompts).
 - With the hf backend, sampling is seeded per batch, not per request; runs are reproducible for the same batch layout.
 
-## Known differences from the design docs
-
-- Keep cutoff is a fixed 70, not the data-anchored cutoff (10th percentile of M0 unsteered scores, rounded to 5,
-  clamped to [60, 80]).
-- Every arm trains on a fixed 600 records per round, not a matched k with a floor of 100.
-- 900 samples per round (design: 1,500), 10 eval prompts (design: 12), 150 loop latents (design: ~185), 1,000 eval
-  trials (design: ~1,200).
-- Repetition penalty 1.1 (the paper) rather than 1.15 (the reference code's 8B path).
-- The judge is validated against human labels (`esr human-check`), not a Sonnet cross-check.
-
 ## Attribution
 
 `data/vendored/prompts.txt` and the judge prompt are from
