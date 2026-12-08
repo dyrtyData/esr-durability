@@ -72,6 +72,9 @@ def load_model(cfg, adapter: str | None = None, trainable: bool = False):
     from transformers import AutoModelForCausalLM
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    # The cuDNN SDPA backend builds a plan per new attention shape; decoding grows the KV length every step, so
+    # unseen shapes ran at ~300 ms/step vs ~20 ms with flash/efficient SDPA (H100, torch 2.11).
+    torch.backends.cuda.enable_cudnn_sdp(False)
     tok = get_tokenizer(cfg)
     model = AutoModelForCausalLM.from_pretrained(
         cfg.model.base, dtype=_dtype(cfg.model.dtype), attn_implementation=cfg.model.get("attn_implementation", "sdpa")
