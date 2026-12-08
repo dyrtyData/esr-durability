@@ -76,8 +76,9 @@ resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random
 
 - **Steering** (`steering.py`): a forward hook adds `strength × W_dec[:, latent]` to the residual stream leaving
   `layers[12]` at every position, prefill and decode. This is algebraically what vllm-interp's
-  `decode(encode(h)+a) + (h − decode(encode(h)))` does; `tests/test_units.py` checks the equality. Layer 12 follows the
-  fork's 8B config (the paper's table says 19; set `sae.steering_layer` if the authors say otherwise).
+  `decode(encode(h)+a) + (h − decode(encode(h)))` does; `tests/test_units.py` checks the equality. Layer 12 is what the
+  published 8B runs used (confirmed by the first author on Dec 8; the paper's Table 2 "19" is an error, 19 is where the
+  SAE reads features).
 - **Generation** (`generation.py`): transformers backend, batched, one steering vector per row. A vllm-interp backend
   (`vllm_backend.py`, `generation.backend: vllm_interp`) is written against the fork's API but **untested**: use it
   only after the install spike, and compare it with the hf backend on a fixed prompt first.
@@ -86,8 +87,8 @@ resumes at the first missing step. Round 1 of `30pct-filtered` and `30pct-random
 - **Calibration** (`calibrate.py`): port of the repo's probabilistic bisection (10 probes + 1 verification per
   latent, target 0.30, bounds [0, 50], prior N(10, 10)), batched across latents.
 - **Latents** (`latents.py`): 750 seeded candidates, keep those with zero SAE activation on all 38 prompts (the repo's
-  relevance filter). Labels come from `latents.labels_csv` if the mentors send the Goodfire CSV. **Fallback** (no CSV
-  and no base results file): steer each latent on one neutral prompt and ask the judge model for a 3–8 word label and a
+  relevance filter). The Goodfire label CSV can't be shared (author, Dec 8), so labels come from the
+  autolabel path (`latents.labels_csv` still works if a CSV ever turns up): steer each latent on one neutral prompt and ask the judge model for a 3–8 word label and a
   0–100 concreteness score in one call; keep concreteness ≥ 65. `latents.json` then plays the role of the repo's base
   results file.
 - **Loop keep rule** (`pipeline.classify`): steered samples are kept only as restarts, with the restart boundary found

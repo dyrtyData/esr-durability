@@ -32,3 +32,15 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - `pytest` → 13 passed on Python 3.12.13 (CPU), including `test_classify_arms` and `test_build_training_sets_equal_k`
   - `esr estimate-cost` at 1,500 samples: ≤ 40,425 judge calls ≈ $202, ≤ 18.2M generated tokens (needs sign-off)
   - CLI config overrides must come right after the command (`esr run-all loop.rounds=0 --skip-gate`)
+
+### Log entry — Author answers applied (Dec 8)
+- **Completed:** 2026-12-08
+- **Source:** Alex McKenzie's reply to Diana (Dec 8)
+- **Decisions:**
+  - Steering layer 12 is settled: the published 8B runs used `steering_layer: 12`; the paper's Table 2 "19" is an error. We do not test both layers.
+  - M0 stays on the 50pct file: the ~18.3% ESR figure is the 50% ratio (n = 1,006 steered responses). Nearby: 40pct → 14.1%, 60pct → 20.8%. Fig. 6 likely came from a larger set of runs. 60pct remains the fallback.
+  - No 8B adapters or merged checkpoints exist any more: M0 is trained from the shipped file (already the plan).
+  - The Goodfire l19 labels can't be shared: autolabel is the label path, not a fallback.
+  - The authors ask for a citation and would like to see results and code.
+- **Code changes:** config comments, README, `latents.py` docstring only. No behaviour change.
+- **Notes:** their 18.3% was measured on the same 38 prompts the model trained on, at recalibrated strength; our M0 is evaluated on 10 held-out prompts at fixed strength, so a lower M0 ESR is expected and is not by itself a sign of a bug.

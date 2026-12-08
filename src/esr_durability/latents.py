@@ -1,8 +1,8 @@
 """Latent selection: candidates -> relevance filter -> labels -> concreteness filter -> disjoint eval/loop split.
 
-Primary path (label CSV from the mentors): labels from `latents.labels_csv` (columns index_in_sae,label), and the
+Optional path (label CSV; the authors confirmed on Dec 8 they can't share the Goodfire labels): labels from `latents.labels_csv` (columns index_in_sae,label), and the
 LLM concreteness rating of each label, as upstream.
-Fallback path (no CSV, no base results file): steer each candidate on one neutral prompt at a fixed strength and ask
+Default path (no CSV, no base results file): steer each candidate on one neutral prompt at a fixed strength and ask
 the judge model for a 3-8 word label of the injected topic plus a 0-100 concreteness score in the same call.
 
 Either way the frozen output is <run_dir>/latents.json; every later stage reads only that file, which plays the role
