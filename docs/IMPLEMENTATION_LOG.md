@@ -42,5 +42,5 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - No 8B adapters or merged checkpoints exist any more: M0 is trained from the shipped file (already the plan).
   - The Goodfire l19 labels can't be shared: autolabel is the label path, not a fallback.
   - The authors ask for a citation and would like to see results and code.
-- **Code changes:** config comments, README, `latents.py` docstring only. No behaviour change.
+- **Code changes:** config comments in `c1483d5`; README and `latents.py` docstring here. No behaviour change.
 - **Notes:** their 18.3% was measured on the same 38 prompts the model trained on, at recalibrated strength; our M0 is evaluated on 10 held-out prompts at fixed strength, so a lower M0 ESR is expected and is not by itself a sign of a bug.

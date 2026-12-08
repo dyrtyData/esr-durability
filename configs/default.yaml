@@ -16,8 +16,7 @@ sae:
   local_path: null          # set to a local .pth to skip the Hub download
   d_model: 4096
   n_latents: 65536
-  steering_layer: 12        # confirmed by the first author (Dec 8): published 8B runs steered at layers[12];
-                            # Table 2's "19" is a paper error (19 is where the SAE reads). Not testing both.
+  steering_layer: 12        # published 8B runs steered at layers[12] (Alex McKenzie, Dec 8); the paper's Table 2 "19" is a typo
   feature_layer: 19         # SAE was trained on layers[19] output; used for the relevance filter
 
 generation:
@@ -32,8 +31,7 @@ generation:
 data:
   esr_repo_sha: 4e97af913970e15e45c7ffc397f5a4ee9ea803ac
   prompts_file: data/vendored/prompts.txt
-  m0_dataset: dataset_masked_ratio_50pct_train.jsonl   # the ~18.3% ESR setting (author, Dec 8: 18.3% over 1,006
-                                   # steered responses; 40pct -> 14.1%, 60pct -> 20.8%). No adapters survive, so we train.
+  m0_dataset: dataset_masked_ratio_50pct_train.jsonl   # agreed: 50pct file, not 30pct
   m0_exclude_eval_prompts: true    # drop M0 records whose prompt is held out for eval
   gsm8k_sha: master                # openai/grade-school-math on GitHub (test split only; never trained on)
   download_dir: data/downloads
@@ -41,7 +39,7 @@ data:
   n_eval_prompts: 10               # held out of the 38 ESR prompts (stratified by category); the other 28 feed the loop
 
 latents:
-  labels_csv: null                 # the Goodfire l19 labels can't be shared (author, Dec 8): autolabel is the path
+  labels_csv: null                 # Goodfire l19 labels are not shareable (authors, Dec 8), so autolabel is the path
   n_candidates: 750
   relevance_filter: true           # keep latents with exactly zero activation on all 38 prompts (as upstream)
   autolabel: true                  # fallback when labels_csv is missing: steer each latent on one neutral prompt,
