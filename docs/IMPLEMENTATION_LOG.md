@@ -34,7 +34,7 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - CLI config overrides must come right after the command (`esr run-all loop.rounds=0 --skip-gate`)
 
 ### Log entry — Phase 3: First GPU (smoke test, steering check, GPU-hour projection)
-- **Completed:** 2026-12-08 (all checks pass; judge budget still below the full plan, see Blockers)
+- **Completed:** 2026-12-08 (all checks pass)
 - **Commits:** `a7a1543` (disable cuDNN SDPA in `load_model`), `d70d2d7` (lm-eval GSM8K: cuDNN SDPA off, fixed batch size), `c1483d5` (config comments: layer 12 and no label CSV, per the authors)
 - **Compute:** RunPod pod `bq3gpwn9pxjr2b`, community cloud, 1× H100 NVL 94 GB, $2.59/h, driver 570 (CUDA 12.8), 150 GB volume at `/workspace`. No community H100 SXM was in stock. Env: Python 3.12.16, torch 2.11.0+cu128 (PyPI's default torch 2.15 is built for CUDA 13.2 and fails on this driver), transformers 5.27.0
 - **Steering layer:** 12, confirmed by Alex McKenzie (Dec 8); feature layer 19
@@ -50,4 +50,4 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - cuDNN SDPA (PyTorch's default attention backend on this H100) builds a plan per new attention shape; decoding grows the KV length every step, so unseen shapes ran ~300 ms/step vs ~20 ms. Disabled in `load_model` (all generation and training) and in the lm-eval subprocess (lm-eval 128 items: 385 s → 56 s). Greedy GSM8K differs slightly between backends (87.5% vs 89.8% on 128 items), so the backend is fixed for every checkpoint
   - lm-eval `--batch_size auto` crashed: transformers' hub SiLU kernel (`kernels-community/activation`) raised a non-OOM `RuntimeError` during the batch probe. Now a fixed `eval.gsm8k_batch_size` (96, tested)
   - HF access to `meta-llama/Llama-3.1-8B-Instruct` took ~1 h to be approved; the NousResearch mirror (same weights, different `tokenizer_config.json`) was not used
-- **Blockers:** judge budget is $50 on OpenRouter (`JUDGE_SPEND_CAP_USD=50`); the realistic full plan is ~$95 (upper bound $202). Enough for Phases 3–4; more credit or the outline's cuts must be decided before Phase 5
+- **Blockers:** none. Judge budget agreed at $100: $50 on OpenRouter now (`JUDGE_SPEND_CAP_USD=50`), the team adds $50 before Phase 5 (realistic full plan ~$95, upper bound $202)
