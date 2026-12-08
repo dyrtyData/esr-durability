@@ -1,8 +1,8 @@
 """Batched generation with optional per-row SAE steering (transformers backend).
 
 One `Generator` holds one checkpoint (base + optional LoRA adapter, merged in memory) for its lifetime.
-Generations are cached by (checkpoint_id, request) so a crashed stage resumes without regenerating, and
-arms that share a starting checkpoint (round 1 of p30f and p30u) share samples.
+Generations are cached by (checkpoint_id, adapter weights hash, request) so a crashed stage resumes without regenerating, and
+arms that share a starting checkpoint (round 1 of 30pct-filtered and 30pct-random) share samples.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 
 from .steering import ActivationCapture, SteeringHook
-from .store import KVCache
+from .store import KVCache, adapter_fingerprint
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +72,9 @@ def load_model(cfg, adapter: str | None = None, trainable: bool = False):
     from transformers import AutoModelForCausalLM
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    # The cuDNN SDPA backend builds a plan per new attention shape; decoding grows the KV length every step, so
+    # unseen shapes ran at ~300 ms/step vs ~20 ms with flash/efficient SDPA (H100, torch 2.11).
+    torch.backends.cuda.enable_cudnn_sdp(False)
     tok = get_tokenizer(cfg)
     model = AutoModelForCausalLM.from_pretrained(
         cfg.model.base, dtype=_dtype(cfg.model.dtype), attn_implementation=cfg.model.get("attn_implementation", "sdpa")
@@ -89,6 +92,7 @@ class Generator:
     def __init__(self, cfg, checkpoint_id: str, adapter: str | None = None, cache: KVCache | None = None):
         self.cfg = cfg
         self.checkpoint_id = checkpoint_id
+        self.cache_id = f"{checkpoint_id}@{adapter_fingerprint(adapter)}"
         self.adapter = adapter
         self.model, self.tok = load_model(cfg, adapter)
         self.model.eval()
@@ -163,7 +167,7 @@ class Generator:
 
     def generate(self, reqs: list[GenRequest], batch_size: int | None = None, desc: str = "gen") -> list[GenResult]:
         bs = batch_size or int(self.cfg.generation.batch_size)
-        keys = [r.key(self.checkpoint_id, self.gen_cfg) for r in reqs]
+        keys = [r.key(self.cache_id, self.gen_cfg) for r in reqs]
         results: list[GenResult | None] = [None] * len(reqs)
         todo = []
         for i, k in enumerate(keys):

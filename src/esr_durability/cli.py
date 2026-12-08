@@ -38,20 +38,23 @@ def main(argv=None) -> int:
     _load_env()
     ap = argparse.ArgumentParser(prog="esr", description=__doc__)
     ap.add_argument("command", choices=[
-        "split", "m0-data", "train-m0", "latents", "calibrate", "eval", "gate", "round", "arm", "run-all",
-        "analyze", "estimate-cost", "judge-smoke", "human-check",
+        "split", "m0-data", "train-m0", "latents", "calibrate", "eval", "gate", "round", "run-all",
+        "analyze", "estimate-cost", "judge-smoke", "human-check", "set-cutoff",
     ])
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--ckpt", default="m0", help="base | m0 | <arm>-s<seed>-r<round>")
     ap.add_argument("--which", default="eval", help="calibrate: eval | loop | eval_recal")
     ap.add_argument("--recal", action="store_true")
     ap.add_argument("--control", action="store_true")
-    ap.add_argument("--arm")
-    ap.add_argument("--arms", nargs="*")
+    ap.add_argument("--arms", nargs="*", help="round / run-all: arm names (default: all in the config)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--skip-gate", action="store_true")
     ap.add_argument("--action", default="export-main", help="human-check: export-pilot | export-main | score-pilot | score-main")
+    ap.add_argument("--n-samples", type=int, default=200, help="set-cutoff: unsteered M0 samples")
+    ap.add_argument("--output", default="data/filter_config.json", help="set-cutoff: output file")
+    ap.add_argument("--dry-run", action="store_true", help="set-cutoff: print, don't write")
+    ap.add_argument("--tokens-per-s", type=float, help="estimate-cost: measured generation throughput (gpu_smoke.py)")
     ap.add_argument("overrides", nargs="*", help="config overrides such as loop.rounds=1")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stdout)
@@ -75,7 +78,7 @@ def main(argv=None) -> int:
     elif c == "estimate-cost":
         from .cost import estimate
 
-        _print(estimate(cfg))
+        _print(estimate(cfg, tokens_per_s=args.tokens_per_s))
     elif c == "analyze":
         from .analysis import analyze
 
@@ -90,6 +93,14 @@ def main(argv=None) -> int:
         fn = {"export-pilot": H.export_pilot, "export-main": H.export_main,
               "score-pilot": lambda cfg: H.score(cfg, "pilot"), "score-main": lambda cfg: H.score(cfg, "main")}
         _print(fn[args.action](cfg))
+    elif c == "set-cutoff":
+        import subprocess
+
+        cmd = [sys.executable, "scripts/set_filter_cutoff.py", "--config", args.config,
+               "--n-samples", str(args.n_samples), "--output", args.output]
+        if args.dry_run:
+            cmd.append("--dry-run")
+        subprocess.run(cmd, check=True)
     else:
         from .judge import Judge
 
@@ -117,11 +128,8 @@ def main(argv=None) -> int:
                 _print({k: {kk: v.get(kk) for kk in ("esr", "multi_attempt_rate", "cond_improvement_rate",
                                                       "accuracy", "n_valid", "n_multi")} for k, v in out.items()})
             elif c == "round":
-                arm = next(a for a in cfg.loop.arms if a["name"] == args.arm)
-                P.stage_round(cfg, pool, judge, arm, args.seed, args.round)
-            elif c == "arm":
-                arm = next(a for a in cfg.loop.arms if a["name"] == args.arm)
-                P.stage_arm(cfg, pool, judge, arm, args.seed)
+                arms = [a for a in cfg.loop.arms if args.arms is None or a["name"] in args.arms]
+                P.stage_round(cfg, pool, judge, arms, args.seed, args.round)
             elif c == "run-all":
                 P.run_all(cfg, arms=args.arms, skip_gate=args.skip_gate)
         finally:

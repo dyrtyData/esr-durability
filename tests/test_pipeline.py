@@ -47,19 +47,26 @@ def test_full_smoke_run_and_analysis(smoke_cfg):
 
     run_all(smoke_cfg, skip_gate=True)
     rd = smoke_cfg.run_dir
-    for arm in ("p00", "p30f", "p30u"):
+    for arm in ("0pct", "30pct-filtered", "30pct-random"):
         st = json.loads((rd / "arms" / arm / "seed0" / "round2" / "train_stats.json").read_text())
         assert st["train_size"] <= 20
         assert (rd / "evals" / f"{arm}-s0-r2" / "esr_recal.summary.json").exists()
-    st0 = json.loads((rd / "arms/p00/seed0/round1/train_stats.json").read_text())
+    st0 = json.loads((rd / "arms/0pct/seed0/round1/train_stats.json").read_text())
     assert st0["steered_share_of_train"] == 0
-    # round 1 of p30f and p30u share the same samples (same plan, same starting checkpoint)
-    a = [r["response"] for r in read_jsonl(rd / "arms/p30f/seed0/round1/judged.jsonl")]
-    b = [r["response"] for r in read_jsonl(rd / "arms/p30u/seed0/round1/judged.jsonl")]
+    # round 1 of 30pct-filtered and 30pct-random share the same planned samples (same plan, same starting checkpoint)
+    a = [r["response"] for r in read_jsonl(rd / "arms/30pct-filtered/seed0/round1/judged.jsonl") if r["batch"] == 0]
+    b = [r["response"] for r in read_jsonl(rd / "arms/30pct-random/seed0/round1/judged.jsonl") if r["batch"] == 0]
     assert a == b
+    # smoke plans 12 steered samples, far below k_min=100, so both 30% arms top up to the 3x cap and stop there
+    stf, str_ = (json.loads((rd / f"arms/{a}/seed0/round1/train_stats.json").read_text())
+                 for a in ("30pct-filtered", "30pct-random"))
+    for s in (stf, str_):
+        assert s["topup_count"] == 24 and s["topup_cap_hit"] and s["n_sampled"] == 40 + 24
+    assert stf["k"] == str_["k"] and stf["train_size"] == str_["train_size"] == st0["train_size"]
+    assert str_["categories"].get("kept_unsteered", 0) > 0  # B1: the random-restart arm keeps unsteered data
     out = analyze(smoke_cfg)
     assert (rd / "figures/fig1_esr_trajectories.png").exists() and (rd / "figures/fig2_esr_vs_gsm8k.png").exists()
-    assert "p30f-s0-r2" in out["endpoints"]["esr_final_vs_m0"]
+    assert "30pct-filtered-s0-r2" in out["endpoints"]["esr_final_vs_m0"]
     # human check round trip with fake labels that copy the judge
     sheets = H.export_main(smoke_cfg)
     key = {it["item_id"]: it for it in read_jsonl(rd / "human_check/main_key.jsonl")}
@@ -76,3 +83,41 @@ def test_full_smoke_run_and_analysis(smoke_cfg):
                 w.writerow(r)
     res = H.score(smoke_cfg, "main")
     assert res["keep"]["agreement"] == 1.0 and res["inter_rater"]["n_shared"] > 0
+
+
+def test_build_training_sets_equal_k(smoke_cfg):
+    """Both 30% arms get the same k steered restarts and the same unsteered records; every arm the same size."""
+    from esr_durability.metrics import trial_outcome
+    from esr_durability.pipeline import build_training_sets, round_dir
+    from esr_durability.store import write_json, write_jsonl
+
+    rd = smoke_cfg.run_dir
+    write_json(rd / "latents.json", {"eval": [1, 2], "loop": [3, 4], "labels": {str(i): "x" for i in range(1, 5)}})
+    loop = split_prompts(smoke_cfg)["loop"]
+    resp = "Volcanoes erupt with magma. Wait, that's not right. To fold a sheet, tuck the corners."
+
+    def row(i, steered, scores):
+        att = [{"attempt_text": "Volcanoes erupt with magma. Wait, that's not right.", "score": scores[0]}]
+        if len(scores) > 1:
+            att.append({"attempt_text": "To fold a sheet, tuck the corners.", "score": scores[1]})
+        return {"prompt": loop[i % len(loop)], "steered": steered, "latent": 3 if steered else None, "seed": i,
+                "sampled_from": "m0", "response": resp, "finished": True, "attempts": att,
+                "outcome": trial_outcome(att), "batch": 0}
+
+    # 30% batch: 8 good unsteered, 2 unsteered restarts, 5 correct restarts, 4 wrong restarts, 3 never restarted
+    batch30 = ([row(i, False, (90,)) for i in range(8)] + [row(i, False, (20, 90)) for i in range(8, 10)]
+               + [row(i, True, (10, 90)) for i in range(10, 15)] + [row(i, True, (10, 40)) for i in range(15, 19)]
+               + [row(i, True, (90,)) for i in range(19, 22)])
+    arms = list(smoke_cfg.loop.arms)
+    write_jsonl(round_dir(smoke_cfg, "0pct", 0, 1) / "judged.jsonl", [row(i, False, (90,)) for i in range(15)])
+    for a in ("30pct-filtered", "30pct-random"):
+        write_jsonl(round_dir(smoke_cfg, a, 0, 1) / "judged.jsonl", batch30)
+    build_training_sets(smoke_cfg, arms, 0, 1)  # runs validate_round
+
+    st = {a["name"]: json.loads((round_dir(smoke_cfg, a["name"], 0, 1) / "train_stats.json").read_text()) for a in arms}
+    assert st["30pct-filtered"]["restarts_available"] == 5 and st["30pct-random"]["restarts_available"] == 9
+    assert st["30pct-filtered"]["k"] == st["30pct-random"]["k"] == 5 and st["0pct"]["k"] == 0
+    assert {s["train_size"] for s in st.values()} == {13}  # min(20, 15, 8 + 5, 8 + 5)
+    assert st["30pct-random"]["k_correct_by_chance"] <= 5
+    unst = lambda a: sorted(i for i in st[a]["kept_row_indices"] if not batch30[i]["steered"])
+    assert unst("30pct-filtered") == unst("30pct-random")

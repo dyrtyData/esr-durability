@@ -8,6 +8,7 @@ import logging
 import random
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from .data import gsm8k, gsm8k_correct, gsm8k_prompt
@@ -122,8 +123,13 @@ def eval_gsm8k_lm_eval(cfg, ckpt: str, adapter: str | None) -> dict:
     model_args = f"pretrained={cfg.model.base},dtype=bfloat16"
     if adapter:
         model_args += f",peft={adapter}"
-    cmd = ["lm_eval", "--model", "hf", "--model_args", model_args, "--tasks", cfg.eval.gsm8k_task,
-           "--apply_chat_template", "--fewshot_as_multiturn", "--batch_size", "auto", "--log_samples",
+    # Same attention backend as our generator (see generation.load_model): with cuDNN SDPA lm-eval ran ~7x slower.
+    # Fixed batch size: "auto" probing crashed (transformers' hub SiLU kernel raised a non-OOM error mid-probe).
+    launcher = ("import sys, torch; torch.backends.cuda.enable_cudnn_sdp(False); "
+                "from lm_eval.__main__ import cli_evaluate; sys.argv[0] = 'lm_eval'; cli_evaluate()")
+    cmd = [sys.executable, "-c", launcher, "--model", "hf", "--model_args", model_args, "--tasks", cfg.eval.gsm8k_task,
+           "--apply_chat_template", "--fewshot_as_multiturn", "--batch_size", str(int(cfg.eval.gsm8k_batch_size)),
+           "--log_samples",
            "--output_path", str(out), "--gen_kwargs", f"max_gen_toks={int(cfg.eval.gsm8k_max_new_tokens)}"]
     if int(cfg.eval.gsm8k_n) < 1319:
         cmd += ["--limit", str(int(cfg.eval.gsm8k_n))]

@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 
 from .generation import GenRequest, GenResult
-from .store import KVCache
+from .store import KVCache, adapter_fingerprint
 
 
 class VLLMInterpGenerator:
@@ -32,6 +32,7 @@ class VLLMInterpGenerator:
 
         self.cfg = cfg
         self.checkpoint_id = checkpoint_id
+        self.cache_id = f"{checkpoint_id}@{adapter_fingerprint(adapter)}"
         model_path = cfg.model.base
         if adapter:
             model_path = str(merge_adapter(cfg, adapter, Path(adapter).parent / "merged"))
@@ -75,7 +76,7 @@ class VLLMInterpGenerator:
         return await asyncio.gather(*(self._one(r) for r in reqs))
 
     def generate(self, reqs: list[GenRequest], batch_size: int | None = None, desc: str = "gen") -> list[GenResult]:
-        keys = [r.key(self.checkpoint_id, self.gen_cfg) for r in reqs]
+        keys = [r.key(self.cache_id, self.gen_cfg) for r in reqs]
         results: list = [None] * len(reqs)
         todo = []
         for i, k in enumerate(keys):
