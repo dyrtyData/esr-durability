@@ -32,3 +32,22 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - `pytest` → 13 passed on Python 3.12.13 (CPU), including `test_classify_arms` and `test_build_training_sets_equal_k`
   - `esr estimate-cost` at 1,500 samples: ≤ 40,425 judge calls ≈ $202, ≤ 18.2M generated tokens (needs sign-off)
   - CLI config overrides must come right after the command (`esr run-all loop.rounds=0 --skip-gate`)
+
+### Log entry — Phase 3: First GPU (smoke test, steering check, GPU-hour projection)
+- **Completed:** 2026-12-08 (all checks pass; judge budget still below the full plan, see Blockers)
+- **Commits:** `a7a1543` (disable cuDNN SDPA in `load_model`), `d70d2d7` (lm-eval GSM8K: cuDNN SDPA off, fixed batch size), `c1483d5` (config comments: layer 12 and no label CSV, per the authors)
+- **Compute:** RunPod pod `bq3gpwn9pxjr2b`, community cloud, 1× H100 NVL 94 GB, $2.59/h, driver 570 (CUDA 12.8), 150 GB volume at `/workspace`. No community H100 SXM was in stock. Env: Python 3.12.16, torch 2.11.0+cu128 (PyPI's default torch 2.15 is built for CUDA 13.2 and fails on this driver), transformers 5.27.0
+- **Steering layer:** 12, confirmed by Alex McKenzie (Dec 8); feature layer 19
+- **Results (`scripts/gpu_smoke.py`, `runs/gpu_smoke/report.json`, all 7 checks PASS):**
+  - Hook vs SAE round trip: diff 3.5% of the steering delta (bf16)
+  - Steered drift: latents 50494 and 55125 lose coherence already at strength 8 (digit noise; "bash bash"); latent 5306 has a zero decoder column (dead latent), so no drift. Calibrated thresholds will likely sit well below 8
+  - Feature readout: zeros for the 3 random latents on the smoke prompts; the top-5 latents of a prompt read back 12.8–14.4, L0 ≈ 12.6 per token, so the readout works
+  - Judge: 2 calls, $0.0017 and $0.0028 (684 in / 417 out tokens on a 128-token steered response)
+  - LoRA: one step on 8 records in 2.0 s, adapter reload generates; peak GPU memory 18.4 GB
+- **Throughput:** generation 850 tok/s at batch 18 (check 4), ~3,000 tok/s at batch 64 × 512 tokens (benchmark). GSM8K full 1,319 via lm-eval `gsm8k_cot_llama`: 342 s per checkpoint, base accuracy 86.1%
+- **GPU-hour projection:** generation ≤ 5.9 h at 850 tok/s (1.7 h at 3,000), training 1,809 steps × 2.0 s ≈ 1.0 h, GSM8K 11 × 5.7 min ≈ 1.0 h, judge waits ≈ 1.7 h wall (40k calls, 16 parallel, ~2.5 s each). Total ≈ 10 h wall against ~45 h available (Phase 4 start to Thu Dec 10 18:00). No cuts needed for time. GPU cost ≈ $26 plus idle time
+- **Deviations / surprises:**
+  - cuDNN SDPA (PyTorch's default attention backend on this H100) builds a plan per new attention shape; decoding grows the KV length every step, so unseen shapes ran ~300 ms/step vs ~20 ms. Disabled in `load_model` (all generation and training) and in the lm-eval subprocess (lm-eval 128 items: 385 s → 56 s). Greedy GSM8K differs slightly between backends (87.5% vs 89.8% on 128 items), so the backend is fixed for every checkpoint
+  - lm-eval `--batch_size auto` crashed: transformers' hub SiLU kernel (`kernels-community/activation`) raised a non-OOM `RuntimeError` during the batch probe. Now a fixed `eval.gsm8k_batch_size` (96, tested)
+  - HF access to `meta-llama/Llama-3.1-8B-Instruct` took ~1 h to be approved; the NousResearch mirror (same weights, different `tokenizer_config.json`) was not used
+- **Blockers:** judge budget is $50 on OpenRouter (`JUDGE_SPEND_CAP_USD=50`); the realistic full plan is ~$95 (upper bound $202). Enough for Phases 3–4; more credit or the outline's cuts must be decided before Phase 5
