@@ -40,7 +40,7 @@ data:
 
 latents:
   labels_csv: null                 # Goodfire l19 labels are not shareable (authors, Dec 8), so autolabel is the path
-  n_candidates: 750
+  n_candidates: 2000               # ~31% have a zeroed decoder column; ~23% of live ones pass concreteness (Dec 9)
   relevance_filter: true           # keep latents with exactly zero activation on all 38 prompts (as upstream)
   autolabel: true                  # fallback when labels_csv is missing: steer each latent on one neutral prompt,
                                    # the judge model writes a 3-8 word label and a 0-100 concreteness score

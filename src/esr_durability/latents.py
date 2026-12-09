@@ -17,6 +17,7 @@ import random
 
 from .data import load_prompts
 from .generation import GenRequest
+from .sae import decoder_columns
 from .store import provenance, read_json, write_json
 
 log = logging.getLogger(__name__)
@@ -112,7 +113,11 @@ def select_latents(cfg, gen, judge) -> dict:
         return read_json(path)
     L = cfg.latents
     cands = candidates(cfg)
-    stats: dict = {}
+    # The Goodfire file zeroes 20,118 of 65,536 decoder columns ("8b-zeroed"); steering such a latent adds nothing, yet
+    # it passes the relevance filter (never fires) and autolabel (the unsteered answer still has a concrete topic).
+    norms = decoder_columns(cfg, cands).norm(dim=1).tolist()
+    stats: dict = {"n_sampled": len(cands), "n_zero_decoder": sum(n == 0 for n in norms)}
+    cands = [l for l, n in zip(cands, norms) if n > 0]
     if L.relevance_filter:
         pool, st = relevance_filter(cfg, gen, cands)
         stats.update(st)
