@@ -51,3 +51,23 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - lm-eval `--batch_size auto` crashed: transformers' hub SiLU kernel (`kernels-community/activation`) raised a non-OOM `RuntimeError` during the batch probe. Now a fixed `eval.gsm8k_batch_size` (96, tested)
   - HF access to `meta-llama/Llama-3.1-8B-Instruct` took ~1 h to be approved; the NousResearch mirror (same weights, different `tokenizer_config.json`) was not used
 - **Blockers:** none. Judge budget agreed at $100: $50 on OpenRouter now (`JUDGE_SPEND_CAP_USD=50`), the team adds $50 before Phase 5 (realistic full plan ~$95, upper bound $202)
+
+### Log entry — Author answers applied (Dec 8)
+- **Completed:** 2026-12-08
+- **Source:** Alex McKenzie's reply to Diana (Dec 8)
+- **Decisions:**
+  - Steering layer 12 is settled: the published 8B runs used `steering_layer: 12`; the paper's Table 2 "19" is an error. We do not test both layers.
+  - M0 stays on the 50pct file: the ~18.3% ESR figure is the 50% ratio (n = 1,006 steered responses). Nearby: 40pct → 14.1%, 60pct → 20.8%. Fig. 6 likely came from a larger set of runs. 60pct remains the fallback.
+  - No 8B adapters or merged checkpoints exist any more: M0 is trained from the shipped file (already the plan).
+  - The Goodfire l19 labels can't be shared: autolabel is the label path, not a fallback.
+  - The authors ask for a citation and would like to see results and code.
+- **Code changes:** config comments in `c1483d5`; README and `latents.py` docstring here. No behaviour change.
+- **Notes:** their 18.3% was measured on the same 38 prompts the model trained on, at recalibrated strength; our M0 is evaluated on 10 held-out prompts at fixed strength, so a lower M0 ESR is expected and is not by itself a sign of a bug.
+
+### Log entry — Judge on the Claude subscription (Dec 9)
+- **Completed:** 2026-12-09 (code and tests; not yet run on the pod)
+- **Decision:** Mehdi-Loup chose (Dec 9) to replace the OpenRouter judge with `claude -p` (Claude Code headless) on their own Claude subscription, run directly on the GPU pod (not a Modal endpoint)
+- **Code changes:** `claude_cli` provider in `judge.py` (now the default: model `claude-haiku-5-5`, 8 parallel processes); `esr judge-agreement` (Claude Opus 5.5 re-scores 50 M0-eval rows); `.env.example`, README; 5 new tests with a fake `claude` binary
+- **Deviations:** Claude Code has no temperature setting, so the judge runs at the model default (the ESR repo also used the API default); cost in the ledger is Claude Code's own `total_cost_usd` estimate
+- **Notes:** the OAuth token (`claude setup-token`) is for Mehdi-Loup's own use only; Diana keeps `openrouter`/`mock`. Programmatic use draws on a monthly credit equal to the plan fee, then optional extra usage at API rates. A usage-limit error stops the run (`JudgeQuotaExhausted`); rerunning resumes from the cache
+- **To do on the pod:** install Claude Code, set `CLAUDE_CODE_OAUTH_TOKEN`, run `esr judge-smoke`, then `esr judge-agreement` after the M0 eval
