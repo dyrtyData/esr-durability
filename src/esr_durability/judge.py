@@ -194,7 +194,7 @@ class ClaudeCLIProvider(_Provider):
     subscription's programmatic credit is drawn at, so JUDGE_SPEND_CAP_USD still bounds it.
     """
 
-    QUOTA = re.compile(r"usage limit|limit reached|out of (extra usage|credits?)|credit balance|"
+    QUOTA = re.compile(r"usage limit|limit reached|hit your .*limit|out of (extra usage|credits?)|credit balance|"
                        r"monthly (credit|limit)", re.I)
 
     def __init__(self, cfg_judge: dict, binary: str | None = None):

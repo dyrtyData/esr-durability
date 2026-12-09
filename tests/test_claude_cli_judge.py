@@ -27,7 +27,7 @@ FAKE = textwrap.dedent('''\
     model = args[args.index("--model") + 1]
     if mode == "quota":
         print(json.dumps({{"type": "result", "is_error": True,
-                          "result": "Claude AI usage limit reached|1765300000"}}))
+                          "result": "You've hit your 5-hour limit · resets 11:30pm (UTC)"}}))
         sys.exit(1)
     if mode == "flaky" and not os.path.exists(log + ".once"):
         open(log + ".once", "w").close()
