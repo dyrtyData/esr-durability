@@ -63,3 +63,11 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
   - The authors ask for a citation and would like to see results and code.
 - **Code changes:** config comments in `c1483d5`; README and `latents.py` docstring here. No behaviour change.
 - **Notes:** their 18.3% was measured on the same 38 prompts the model trained on, at recalibrated strength; our M0 is evaluated on 10 held-out prompts at fixed strength, so a lower M0 ESR is expected and is not by itself a sign of a bug.
+
+### Log entry — Judge on the Claude subscription (Dec 9)
+- **Completed:** 2026-12-09 (code and tests; not yet run on the pod)
+- **Decision:** Mehdi-Loup chose (Dec 9) to replace the OpenRouter judge with `claude -p` (Claude Code headless) on their own Claude subscription, run directly on the GPU pod (not a Modal endpoint)
+- **Code changes:** `claude_cli` provider in `judge.py` (now the default: model `claude-haiku-5-5`, 8 parallel processes); `esr judge-agreement` (Claude Opus 5.5 re-scores 50 M0-eval rows); `.env.example`, README; 5 new tests with a fake `claude` binary
+- **Deviations:** Claude Code has no temperature setting, so the judge runs at the model default (the ESR repo also used the API default); cost in the ledger is Claude Code's own `total_cost_usd` estimate
+- **Notes:** the OAuth token (`claude setup-token`) is for Mehdi-Loup's own use only; Diana keeps `openrouter`/`mock`. Programmatic use draws on a monthly credit equal to the plan fee, then optional extra usage at API rates. A usage-limit error stops the run (`JudgeQuotaExhausted`); rerunning resumes from the cache
+- **To do on the pod:** install Claude Code, set `CLAUDE_CODE_OAUTH_TOKEN`, run `esr judge-smoke`, then `esr judge-agreement` after the M0 eval

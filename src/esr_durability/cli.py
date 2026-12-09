@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="esr", description=__doc__)
     ap.add_argument("command", choices=[
         "split", "m0-data", "train-m0", "latents", "calibrate", "eval", "gate", "round", "run-all",
-        "analyze", "estimate-cost", "judge-smoke", "human-check", "set-cutoff",
+        "analyze", "estimate-cost", "judge-smoke", "judge-agreement", "human-check", "set-cutoff",
     ])
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--ckpt", default="m0", help="base | m0 | <arm>-s<seed>-r<round>")
@@ -54,6 +54,9 @@ def main(argv=None) -> int:
     ap.add_argument("--n-samples", type=int, default=200, help="set-cutoff: unsteered M0 samples")
     ap.add_argument("--output", default="data/filter_config.json", help="set-cutoff: output file")
     ap.add_argument("--dry-run", action="store_true", help="set-cutoff: print, don't write")
+    ap.add_argument("--source", help="judge-agreement: judged rows, relative to run_dir (default evals/m0/esr_fixed.jsonl)")
+    ap.add_argument("--n", type=int, help="judge-agreement: rows to re-score (default 50)")
+    ap.add_argument("--ref-model", help="judge-agreement: re-scoring model (default claude-opus-5-5)")
     ap.add_argument("--tokens-per-s", type=float, help="estimate-cost: measured generation throughput (gpu_smoke.py)")
     ap.add_argument("overrides", nargs="*", help="config overrides such as loop.rounds=1")
     args = ap.parse_args(argv)
@@ -85,6 +88,10 @@ def main(argv=None) -> int:
         out = analyze(cfg)
         _print({"endpoints": out["endpoints"], "judge_cost": out["judge_cost"],
                 "figures": str(cfg.run_dir / "figures")})
+    elif c == "judge-agreement":
+        from .judge_agreement import run
+
+        _print(run(cfg, source=args.source, n=args.n, model=args.ref_model))
     elif c == "gate":
         _print(P.gate(cfg))
     elif c == "human-check":

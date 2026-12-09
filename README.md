@@ -24,19 +24,40 @@ New teammate? Start with [docs/ONBOARDING-diana.md](docs/ONBOARDING-diana.md).
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -e ".[dev]"          # + `uv pip install lm-eval` for the preregistered GSM8K protocol
-cp .env.example .env                 # OPENROUTER_API_KEY, HF_TOKEN (Llama 3.1 is gated)
+cp .env.example .env                 # CLAUDE_CODE_OAUTH_TOKEN (judge), HF_TOKEN (Llama 3.1 is gated)
 
 python scripts/gpu_smoke.py          # first time on a GPU: real 8B + SAE checks, ~10 min (--no-judge without a key)
 esr judge-smoke                      # one judge call: checks the key, the provider, and parsing
+esr judge-agreement                  # after the M0 eval: Opus 5.5 re-scores 50 rows, agreement with the judge
 esr estimate-cost                    # judge calls and USD for the whole config
 esr run-all                          # everything below, resumable; stops at the M0 gate if it fails
 esr analyze                          # tables, endpoints, figures, cost: reads stored files only
 ```
 
 Any config value can be overridden on the command line, e.g. `esr run-all loop.rounds=1 latents.n_eval=60`.
-Judge provider and model come from env vars: `JUDGE_PROVIDER` (`openrouter` default, `anthropic`,
-`openai_compatible`, `mock`) and `JUDGE_MODEL` (default `anthropic/claude-haiku-4.5`). `JUDGE_SPEND_CAP_USD` stops new
+Judge provider and model come from env vars: `JUDGE_PROVIDER` (`claude_cli` default, `openrouter`, `anthropic`,
+`openai_compatible`, `mock`) and `JUDGE_MODEL` (default `claude-haiku-5-5`). `JUDGE_SPEND_CAP_USD` stops new
 calls once the logged spend passes the cap.
+
+**Claude subscription judge (`claude_cli`, default).** Each judge call is one `claude -p` run (Claude Code headless) on
+the GPU pod, billed to Mehdi-Loup's own Claude subscription. Setup on the pod:
+
+```bash
+npm install -g @anthropic-ai/claude-code
+# on your own machine: `claude setup-token`, then on the pod:
+export CLAUDE_CODE_OAUTH_TOKEN=...   # in .env on the pod only; never commit it, never share it
+esr judge-smoke                      # one call; the ledger shows Claude Code's own cost estimate
+```
+
+Each call is stateless and tool-free: the ESR judge prompt replaces Claude Code's system prompt, built-in tools, MCP
+servers and settings files are off, it never waits for a permission prompt, and it runs in an empty temp dir.
+`ANTHROPIC_API_KEY` is removed from the child's environment so calls never bill an API key by accident. Claude Code has
+no temperature setting, so the judge runs at the model default. If the subscription's usage limit or credit runs out,
+the run stops with `JudgeQuotaExhausted`; rerun the same command after the reset and it resumes from the cache. The
+token is for Mehdi-Loup's own use only; teammates use `JUDGE_PROVIDER=openrouter` or `mock`.
+
+`esr judge-agreement` re-scores 50 judged rows (default: the M0 eval, half multi-attempt) with Claude Opus 5.5 and
+writes agreement on multi-attempt, improved, keep, and score rank correlation to `<run_dir>/judge_agreement/`.
 
 ### Dry run without a GPU or API key
 

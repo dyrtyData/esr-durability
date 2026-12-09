@@ -39,7 +39,7 @@ Then fill in `.env` (the CLI reads it automatically; it is gitignored, **never c
 
 | Variable | What to put |
 | --- | --- |
-| `JUDGE_PROVIDER` | `openrouter` (leave as is) |
+| `JUDGE_PROVIDER` | `openrouter`. (The real runs use `claude_cli` on Mehdi-Loup's own Claude subscription, which only they may use.) |
 | `JUDGE_MODEL` | `anthropic/claude-haiku-4.5` (leave as is) |
 | `OPENROUTER_API_KEY` | You may not get your own key as a remote participant. In that case Mehdi-Loup shares theirs with you privately (a direct message, never in a repo, issue, PR or shared doc). |
 | `JUDGE_SPEND_CAP_USD` | Set a small cap on your machine, e.g. `5`. All judge calls come out of one ~$250 budget. |

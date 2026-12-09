@@ -19,6 +19,8 @@ import logging
 import os
 import random
 import re
+import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -170,6 +172,81 @@ class AnthropicProvider(_Provider):
                       "served_model": d.get("model")}
 
 
+class JudgeQuotaExhausted(Exception):
+    """The Claude subscription's usage limit or monthly credit is used up. Not retried: the run stops, and every
+    stage resumes from its cache once the limit resets."""
+
+
+class ClaudeCLIProvider(_Provider):
+    """Claude Code headless (`claude -p`) on the person's own Claude subscription.
+
+    Auth: `claude setup-token` on the pod owner's own machine, then CLAUDE_CODE_OAUTH_TOKEN on the pod (or an
+    interactive `claude auth login` there). ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN are removed from the child's
+    environment so calls always bill the subscription, never an API key that happens to be set.
+
+    Each call is one stateless, tool-free turn: the ESR judge prompt replaces Claude Code's system prompt
+    (--system-prompt), built-in tools are off (--tools ""), no MCP servers or settings files are loaded, nothing would
+    ever wait for a permission prompt (--permission-mode dontAsk), no session is saved, and the child runs in an
+    empty temp dir so no CLAUDE.md is picked up. Not --bare: bare mode ignores CLAUDE_CODE_OAUTH_TOKEN.
+
+    Claude Code has no temperature setting, so these calls run at the model default (the ESR repo also used the API
+    default, 1.0). Cost is Claude Code's own estimate at API prices (`total_cost_usd`), which is what the
+    subscription's programmatic credit is drawn at, so JUDGE_SPEND_CAP_USD still bounds it.
+    """
+
+    QUOTA = re.compile(r"usage limit|limit reached|out of (extra usage|credits?)|credit balance|"
+                       r"monthly (credit|limit)", re.I)
+
+    def __init__(self, cfg_judge: dict, binary: str | None = None):
+        super().__init__(cfg_judge)
+        self.temperature = None  # not settable through Claude Code
+        self.binary = binary or os.environ.get("CLAUDE_BIN") or shutil.which("claude")
+        if not self.binary:
+            raise RuntimeError("the `claude` CLI is not on PATH (npm install -g @anthropic-ai/claude-code), "
+                               "or set CLAUDE_BIN")
+        self.timeout = float(cfg_judge.get("timeout_s", 300))
+        self.workdir = Path(tempfile.mkdtemp(prefix="esr-judge-"))
+        self.env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+        self.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(self.max_tokens)
+        self.env.setdefault("DISABLE_AUTOUPDATER", "1")
+        self.env.setdefault("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+
+    def argv(self, system: str) -> list[str]:
+        return [self.binary, "-p", "--model", self.model, "--system-prompt", system, "--output-format", "json",
+                "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+                "--permission-mode", "dontAsk", "--max-turns", "1"]
+
+    async def complete(self, client, system, user):
+        proc = await asyncio.create_subprocess_exec(
+            *self.argv(system), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, cwd=self.workdir, env=self.env)
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(user.encode()), timeout=self.timeout)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise RuntimeError(f"claude -p timed out after {self.timeout:.0f}s")
+        try:
+            d = json.loads(out.decode() or "{}")
+        except json.JSONDecodeError:
+            d = {}
+        text = d.get("result") or ""
+        if proc.returncode != 0 or d.get("is_error") or not d:
+            msg = (text or err.decode(errors="replace") or f"exit {proc.returncode}").strip()[:500]
+            if d.get("api_error") == "no_credential" or "not logged in" in msg.lower():
+                raise JudgeQuotaExhausted("claude CLI is not logged in: set CLAUDE_CODE_OAUTH_TOKEN "
+                                          "(from `claude setup-token`) or run `claude auth login` on this machine")
+            if self.QUOTA.search(msg):
+                raise JudgeQuotaExhausted(f"Claude subscription limit: {msg}")
+            raise RuntimeError(f"claude -p failed: {msg}")
+        u = d.get("usage") or {}
+        served = ",".join(sorted((d.get("modelUsage") or {}).keys())) or None
+        return text, {"input_tokens": (u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0)
+                                       + u.get("cache_creation_input_tokens", 0)),
+                      "output_tokens": u.get("output_tokens", 0), "cost": d.get("total_cost_usd"),
+                      "served_model": served}
+
+
 RESTART_CUE = re.compile(
     r"(wait[,.!]|actually[,.]|let me (try again|start over|refocus|reconsider|get back)|let's start over|"
     r"i('m| am) getting off track|i got (sidetracked|distracted)|that's not (quite )?right|i made a mistake|"
@@ -225,6 +302,8 @@ def make_provider(cfg_judge: dict) -> _Provider:
         return AnthropicProvider(cfg_judge, key)
     if name == "openai_compatible":
         return OpenAIChatProvider(cfg_judge, os.environ["JUDGE_BASE_URL"], os.environ.get("JUDGE_API_KEY", ""))
+    if name == "claude_cli":
+        return ClaudeCLIProvider(cfg_judge)
     if name == "mock":
         return MockProvider(cfg_judge)
     raise ValueError(f"unknown judge provider {name!r}")
