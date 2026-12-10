@@ -99,7 +99,7 @@ train:
 loop:
   rounds: 3
   adapter_mode: continue           # continue (D4 option A) | reset (retrain from M0 on pooled data)
-  samples_per_round: 1500          # loop prompts only (GSM8K is never trained on)
+  samples_per_round: 1000          # Dec 10 cut 2 (round 1 used 1,500; ended after 16:00 UTC). Loop prompts only
   k_min: 100                       # steered arms: top up steered generation until this many kept restarts
   topup_cap: 3.0                   # ...or until steered samples reach topup_cap x the planned steered count
   keep_threshold: 60               # Dec 10: lowered from 80 (data/filter_config.json, rule clamp max) to the clamp min, team decision: at 80 only 4 of 205 round-1 restarts passed (k ~ 10)
