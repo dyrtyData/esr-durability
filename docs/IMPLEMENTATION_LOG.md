@@ -111,3 +111,8 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
 - **Surprises:**
   - Pod restart (no free GPU on the host for ~1.5 h, then started 03:20 UTC) wiped the container disk: uv and the uv-managed Python lived in `/root`, so `.venv` broke. Reinstalled with uv in `/workspace/bin` and `UV_PYTHON_INSTALL_DIR=/workspace/.uv-python` (survives restarts). The Claude binary and login were already on `/workspace`
   - The first `esr set-cutoff` hung for 80 min with no judge calls after its SSH session was killed mid-run (asyncio waiting on `claude -p` children that no longer existed). Relaunched detached with `setsid`: 200 calls in ~30 s. Launch every long job with `setsid nohup`
+
+### Log entry — Phase 5 round 1: cutoff 80 → 60 (Dec 10)
+- **Launched:** 2026-12-10 10:16 UTC at `3552887`, `setsid nohup esr run-all > logs/run_all_s0.log`
+- **Surprise:** shared 30% round-1 sample (1,597 judged, 547 steered, 32 judge parse errors): 205 steered restarts, but only 4 with last score ≥ 80 (≥ 70: 12, ≥ 60: 21). Top-up to the 3× cap would give k ≈ 10, so each 30% arm would train on ≈ 10 restarts + ≈ 590 unsteered, nearly the same as `0pct`
+- **Decision (Mehdi-Loup, Dec 10):** `loop.keep_threshold` 80 → 60, the low end of the set-cutoff rule's [60, 80] clamp. Same rule for unsteered rows in every arm (M0 unsteered yield at 60 = 100% vs 96% at 80). `data/filter_config.json` keeps the computed 80 as the record. Run stopped during the 30% top-up and restarted on this commit; judge calls are cached, top-up resumes at the next batch. Cut 2 (`samples_per_round: 1000`) applies from round 2 if round 1 ends after 16:00 UTC
