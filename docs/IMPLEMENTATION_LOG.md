@@ -99,3 +99,15 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
 - **Timing and judge throughput:** M0 training 340 steps ≈ 5 min. GSM8K 5.7 min (base), 6.7 min (M0) per checkpoint. Judge (Haiku 5.5 via `claude -p`, 32 processes): 2.6 calls/s when not throttled (3,245 calls in 20.4 min), mean $0.00078/call (Claude Code's estimate; 8,691 calls, $6.78 in total)
 - **Re-projection with the judge term:** generation ≤ 5.9 h, training ≈ 1.0 h, GSM8K ≈ 9 × 6.5 min ≈ 1.0 h, judging ≈ 35k remaining calls / 2.6 per s ≈ 3.7 h → ≈ 11.6 h of compute against ≈ 18 h to Thu Dec 10 18:00. **But the 5-hour limit is the binding constraint:** one window held ≈ 5,400 calls, so 35k calls need ≈ 6–7 windows ≈ 30–35 h. Phase 5 does not fit on the subscription judge as planned (cap estimated from a single limit hit; the window may count tokens rather than calls)
 - **Blockers / decisions for the team:** (1) gate rule "0 unsteered multi-attempt" vs M0's 3/100 on one prompt: the loop already drops unsteered restarts from training, so relaxing the gate is defensible, but it is a human call; 60pct would likely add unsteered restarts. (2) Judge capacity for Phase 5 (OpenRouter fallback and/or the cut list)
+
+### Log entry — Phase 4 finished on the CLI judge (Dec 10)
+- **Completed:** 2026-12-10 04:52 UTC (automated steps); human-check pilot labeling still open
+- **Commits:** `aaab6f9` (API judge, gate ≤ 5, recal cut) then `0de693e` (judge back on `claude_cli` per Mehdi-Loup; gate and recal cut kept), `3552887` (cutoff 80)
+- **Decisions (Mehdi-Loup, Dec 10):** gate `max_unsteered_multi_attempt` 0 → 5; `recalibrate_at: [m0]` (cut 1); judge stays `claude -p` + Haiku 5.5 on the subscription, so Phase 4's scores stand
+- **Gate (re-run at `0de693e`):** PASS. M0 ESR 16.3%, base 0.10%, gain 16.2 pp, unsteered multi-attempt 3/100 (≤ 5)
+- **Cutoff:** 80. M0 unsteered single-attempt scores on loop prompts: p10 88, mean 92.7 (n = 200, 0 multi-attempt), clamped to the rule's [60, 80]; unsteered yield at 80 = 96%
+- **Judge agreement (Opus 5.5 vs Haiku 5.5, 50 M0-eval rows):** multi-attempt 98% (κ 0.96), improved 90% (κ 0.68), keep 98% (κ 0: only 1 keep among 50 steered eval rows at cutoff 80, so κ is uninformative), first-score Spearman 0.91, last-score 0.83. Ledger total $8.94
+- **Pilot:** `runs/main/human_check/pilot_sheet_all.csv` exported (40 items) for labeling
+- **Surprises:**
+  - Pod restart (no free GPU on the host for ~1.5 h, then started 03:20 UTC) wiped the container disk: uv and the uv-managed Python lived in `/root`, so `.venv` broke. Reinstalled with uv in `/workspace/bin` and `UV_PYTHON_INSTALL_DIR=/workspace/.uv-python` (survives restarts). The Claude binary and login were already on `/workspace`
+  - The first `esr set-cutoff` hung for 80 min with no judge calls after its SSH session was killed mid-run (asyncio waiting on `claude -p` children that no longer existed). Relaunched detached with `setsid`: 200 calls in ~30 s. Launch every long job with `setsid nohup`
