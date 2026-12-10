@@ -123,3 +123,10 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
 - **Fix (`5e45a75`):** the claude_cli provider runs `claude -p` with a blocking `Popen.communicate(timeout=...)` inside `asyncio.to_thread`, in its own session (a timeout kills the whole process group), instead of asyncio's subprocess API. New test: a hung call times out and is retried. The pod hang itself was not reproduced locally; after the relaunch (15:11 UTC) the pending 190 calls ran in under a minute
 - **Cut 2 (`c8883d0`):** `loop.samples_per_round` 1,500 → 1,000 from round 2, per the accepted rule (round 1 ends after 16:00 UTC). Round 1 keeps its 1,500-sample data
 - **Watcher:** the Mac polls every 10 min and flags a stall when the run log is idle for > 20 min
+
+### Log entry — human-check pilot scored (Dec 10)
+- 40 items, all steered M0-eval rows, labeled by Mehdi-Loup; `esr human-check --action score-pilot` on the pod → `runs/main/human_check/pilot_agreement.json`
+- **Multi-attempt:** 100% agreement, κ 1.0. **Score Spearman:** first 0.89, final 0.81. Both pass
+- **Keep:** the stored file reports 82.5%, κ 0.31, but it compares against `judge_keep` frozen at export time, before the cutoff moved. Recomputed with the loop rule at cutoff **60**: judge keeps items 1, 2, 14, 24; the human confirms 2, 14, 24 (multi-attempt, improved, keep). Item 1 is a judge false keep (judge 15 → 65, human 50 → 40, steering leak): 1 of 4 = 25%, above the 15% bar, on a very small n
+- Human `keep = yes` on 5 single-attempt answers (20, 21, 30, 35, 36): good answers, but the loop never keeps a steered answer without a restart, so these are a rubric mismatch, not judge errors. Clarify before the main sheets: for steered rows, keep = restart + improved + final ≥ cutoff
+- **Improved:** 65% agreement on rows both call multi-attempt (bar 0.8). The judge counts any last > first as improved (e.g. 2 → 8, 4 → 6); the human does not for answers that stay bad. This affects the ESR "improved" component, not training keeps at cutoff 60
