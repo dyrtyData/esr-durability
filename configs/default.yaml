@@ -102,7 +102,7 @@ loop:
   samples_per_round: 1500          # loop prompts only (GSM8K is never trained on)
   k_min: 100                       # steered arms: top up steered generation until this many kept restarts
   topup_cap: 3.0                   # ...or until steered samples reach topup_cap x the planned steered count
-  keep_threshold: 70               # final-attempt judge score needed to keep
+  keep_threshold: 80               # frozen Dec 10 from data/filter_config.json (M0 unsteered p10 = 88, clamped to 80)
   boundary: first_restart          # training segment starts at the first restart (both filtered and unfiltered arms)
   require_finished: false          # keep generations cut at max_new_tokens (no EOS appended to their target)
   train_size: 600                  # every arm: 600 records per round; 30% arms: k steered restarts (equal k) + 600 - k unsteered
