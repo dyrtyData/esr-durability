@@ -20,6 +20,8 @@ import os
 import random
 import re
 import shutil
+import signal
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -216,23 +218,29 @@ class ClaudeCLIProvider(_Provider):
                 "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
                 "--permission-mode", "dontAsk", "--max-turns", "1"]
 
-    async def complete(self, client, system, user):
-        proc = await asyncio.create_subprocess_exec(
-            *self.argv(system), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE, cwd=self.workdir, env=self.env)
+    def _run(self, system: str, user: str) -> tuple[int, bytes, bytes]:
+        # Blocking subprocess in a worker thread, not asyncio's subprocess API: on the pod the asyncio version
+        # sometimes never resolved after its child had exited, stalling a whole run for hours (Dec 10).
+        # Own process group, so a timeout also kills anything the CLI spawned that holds the pipes open.
+        proc = subprocess.Popen(self.argv(system), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, cwd=self.workdir, env=self.env, start_new_session=True)
         try:
-            out, err = await asyncio.wait_for(proc.communicate(user.encode()), timeout=self.timeout)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
+            out, err = proc.communicate(user.encode(), timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
             raise RuntimeError(f"claude -p timed out after {self.timeout:.0f}s")
+        return proc.returncode, out, err
+
+    async def complete(self, client, system, user):
+        returncode, out, err = await asyncio.to_thread(self._run, system, user)
         try:
             d = json.loads(out.decode() or "{}")
         except json.JSONDecodeError:
             d = {}
         text = d.get("result") or ""
-        if proc.returncode != 0 or d.get("is_error") or not d:
-            msg = (text or err.decode(errors="replace") or f"exit {proc.returncode}").strip()[:500]
+        if returncode != 0 or d.get("is_error") or not d:
+            msg = (text or err.decode(errors="replace") or f"exit {returncode}").strip()[:500]
             if d.get("api_error") == "no_credential" or "not logged in" in msg.lower():
                 raise JudgeQuotaExhausted("claude CLI is not logged in: set CLAUDE_CODE_OAUTH_TOKEN "
                                           "(from `claude setup-token`) or run `claude auth login` on this machine")

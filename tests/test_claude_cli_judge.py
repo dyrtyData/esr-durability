@@ -29,6 +29,9 @@ FAKE = textwrap.dedent('''\
         print(json.dumps({{"type": "result", "is_error": True,
                           "result": "You've hit your 5-hour limit · resets 11:30pm (UTC)"}}))
         sys.exit(1)
+    if mode == "hang" and not os.path.exists(log + ".once"):
+        open(log + ".once", "w").close()
+        import time; time.sleep(60)
     if mode == "flaky" and not os.path.exists(log + ".once"):
         open(log + ".once", "w").close()
         print("boom", file=sys.stderr)
@@ -98,6 +101,16 @@ def test_transient_failure_is_retried(fake_claude, tmp_path, monkeypatch):
 
 async def _no_sleep(_):
     return None
+
+
+def test_hung_call_times_out_and_is_retried(fake_claude, tmp_path, monkeypatch):
+    import time
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", "hang")
+    monkeypatch.setattr("esr_durability.judge.asyncio.sleep", _no_sleep)
+    t0 = time.time()
+    out = Judge(_cfg(tmp_path, timeout_s=2)).grade_many([{"prompt": "P", "response": "R", "feature_label": "x"}])
+    assert out[0]["attempts"] and len(_calls(fake_claude)) == 2
+    assert time.time() - t0 < 20
 
 
 def test_quota_stops_the_run(fake_claude, tmp_path, monkeypatch):
