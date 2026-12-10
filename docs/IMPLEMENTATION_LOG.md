@@ -131,3 +131,13 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
 - Labeler `keep = yes` on 5 single-attempt answers (20, 21, 30, 35, 36): good answers, but the loop never keeps a steered answer without a restart, so these are a rubric mismatch, not judge errors. Clarify before the main sheets: for steered rows, keep = restart + improved + final ≥ cutoff
 - **Improved:** 65% agreement on rows both call multi-attempt (bar 0.8). The judge counts any last > first as improved (e.g. 2 → 8, 4 → 6); the labeler does not for answers that stay bad. This affects the ESR "improved" component, not training keeps at cutoff 60
 - This is an LLM-vs-LLM agreement check, not the human check; the human labels (Mehdi 1–120, Diana 81–200) are still needed for the write-up's judge validation
+
+### Log entry — Phase 5 finished through round 2 (Dec 10)
+- **Stopped:** 21:45 UTC. `run-all` hit the 5-hour limit at the start of round 3 sampling (`JudgeQuotaExhausted`, resets 01:00 UTC, after the freeze). Round 3 cannot finish before the freeze, so we report through **round 2** (cut 3 by the accepted rule). Partial round-3 data (all three sampled, `0pct` trained, no evals) moved on the pod to `runs/main/_partial_round3_not_reported/`, not reported. Pod stopped
+- **Analysis:** `esr analyze loop.rounds=2` (endpoints are computed at round `loop.rounds`; the config still says 3). Result summaries, figures, `gate.json`, `train_stats.json` and eval `*.summary.json` committed under `runs/main/`
+- **ESR (fixed strength, 95% CI over eval latents), M0 16.3%:** `0pct` r1 10.5%, r2 8.2%; `30pct-filtered` r1 4.1%, r2 3.3%; `30pct-random` r1 2.7%, r2 1.1%
+- **Round 2 vs M0 (paired):** ESR `0pct` −8.1 pp (−10.7, −5.6), `30pct-filtered` −13.0 pp (−16.3, −9.7), `30pct-random` −15.2 pp (−18.7, −11.9). The 30% arms keep multi-attempt near M0 (filtered −0.8 pp, random +5.6 pp) but conditional improvement collapses (−39 / −47 pp): they restart as often but stop recovering. `0pct` loses both
+- **Between arms at round 2:** filtered − 0pct ESR −4.9 pp (−7.1, −2.7); filtered − random +2.2 pp (+1.0, +3.6), conditional improvement +7.6 pp
+- **GSM8K round 2 vs M0:** `0pct` −0.2 pp (−1.8, +1.5), filtered −1.1 pp (−2.8, +0.6), random −2.9 pp (−4.7, −1.1)
+- **k:** round 1 = 42 (random arm: 1 of 42 restarts would have passed the filter), round 2 = 4 (filtered arm found only 4 correct restarts sampling its own checkpoint)
+- **Unsteered multi-attempt:** 0/100 at every round-1/2 checkpoint (M0 3/100)

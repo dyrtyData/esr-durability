@@ -1,0 +1,49 @@
+{
+  "n_trials": 1000,
+  "n_valid": 942,
+  "n_multi": 405,
+  "n_improved": 39,
+  "multi_attempt_rate": 0.4299363057324841,
+  "cond_improvement_rate": 0.0962962962962963,
+  "esr": 0.041401273885350316,
+  "mean_first_score": 30.049893842887474,
+  "checkpoint": "30pct-filtered-s0-r1",
+  "mode": "fixed",
+  "kind": "esr",
+  "bootstrap": {
+    "multi_attempt_rate": {
+      "point": 0.4299363057324841,
+      "lo": 0.3736842105263158,
+      "hi": 0.4870216561149633
+    },
+    "cond_improvement_rate": {
+      "point": 0.0962962962962963,
+      "lo": 0.06516290726817042,
+      "hi": 0.13123359580052493
+    },
+    "esr": {
+      "point": 0.041401273885350316,
+      "lo": 0.027571580063626724,
+      "hi": 0.05777310924369748
+    }
+  },
+  "wilson_esr": [
+    0.030431846805216177,
+    0.056095960810773636
+  ],
+  "wilson_multi": [
+    0.3986687733429859,
+    0.46177297504279036
+  ],
+  "n_judge_errors": 58,
+  "n_truncated": 395,
+  "judge": {
+    "provider": "claude_cli",
+    "model": "claude-haiku-5-5",
+    "temperature": null,
+    "max_tokens": 2048
+  },
+  "config_hash": "5c1105d44425",
+  "git_sha": "64e932108b3f7683f8f98605fe52b32078cf060d",
+  "written_at": "2026-12-10T11:09:02+00:00"
+}

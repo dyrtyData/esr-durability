@@ -1,0 +1,28 @@
+{
+  "pass": true,
+  "checks": {
+    "m0_esr": {
+      "value": 0.16276595744680852,
+      "need": ">= 0.05",
+      "pass": true
+    },
+    "base_esr": {
+      "value": 0.001004016064257028,
+      "need": "< 0.02",
+      "pass": true
+    },
+    "gain_over_base": {
+      "value": 0.16176194138255148,
+      "need": ">= 0.03",
+      "pass": true
+    },
+    "unsteered_multi_attempt": {
+      "value": 3,
+      "need": "<= 5",
+      "pass": true
+    }
+  },
+  "config_hash": "40a94e8176e3",
+  "git_sha": "c8883d048e6a4cf6de93b01f23361f9780bbea94",
+  "written_at": "2026-12-10T20:29:31+00:00"
+}
