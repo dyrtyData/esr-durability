@@ -29,6 +29,7 @@ latents:
 calibration:
   n_trials: 3
   grid: 500
+  recalibrate_at: [m0, final]      # keep the final-round recal path tested (default.yaml cut it)
 eval:
   unsteered_control_trials: 8
   gsm8k_method: builtin

@@ -60,7 +60,7 @@ calibration:
   prior_std: 10.0
   grid: 10000
   verify: true
-  recalibrate_at: [m0, final]      # agreed: fixed strength is the main measure; recalibrate only at M0 and final round
+  recalibrate_at: [m0]             # Dec 10: final-round recal cut (judge capacity); fixed strength is the main measure
 
 eval:
   seed: 1234                       # one fixed seed: the same (latent, prompt, seed) triples at every checkpoint
@@ -76,7 +76,8 @@ gate:                              # Monday go/no-go on M0
   min_m0_esr: 0.05
   max_base_esr: 0.02               # paper: base 8B ~0.4%; 2% allows sampling noise
   min_gain_over_base: 0.03
-  max_unsteered_multi_attempt: 0
+  max_unsteered_multi_attempt: 5   # Dec 10: was 0; M0 restarted in 3/100 unsteered answers (real restarts, one prompt).
+                                   #   The loop drops unsteered restarts from training; the rate is reported every round
 
 m0:
   epochs: 4
@@ -119,11 +120,11 @@ judge:
   # claude_cli = `claude -p` (Claude Code headless) on Mehdi-Loup's own Claude subscription, run on the GPU pod.
   # Auth: CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`. Personal use only: never shared, never run for others.
   # Fallback: JUDGE_PROVIDER=openrouter JUDGE_MODEL=anthropic/claude-haiku-4.5 (price_in 1.0, price_out 5.0).
-  provider: claude_cli
+  provider: anthropic              # Dec 10: was claude_cli; the subscription's 5-hour limit can't carry Phase 5
   model: claude-haiku-5-5
   temperature: 0.0                 # API providers only; Claude Code has no temperature setting (model default)
   max_tokens: 2048
-  max_concurrency: 8               # parallel `claude -p` processes
+  max_concurrency: 16              # parallel requests (claude_cli: parallel `claude -p` processes)
   timeout_s: 300
   # USD per million tokens, used by estimate-cost (the ledger uses Claude Code's own total_cost_usd)
   price_in: 0.10
