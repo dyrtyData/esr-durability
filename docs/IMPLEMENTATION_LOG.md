@@ -71,3 +71,31 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
 - **Deviations:** Claude Code has no temperature setting, so the judge runs at the model default (the ESR repo also used the API default); cost in the ledger is Claude Code's own `total_cost_usd` estimate
 - **Notes:** the OAuth token (`claude setup-token`) is for Mehdi-Loup's own use only; Diana keeps `openrouter`/`mock`. Programmatic use draws on a monthly credit equal to the plan fee, then optional extra usage at API rates. A usage-limit error stops the run (`JudgeQuotaExhausted`); rerunning resumes from the cache
 - **To do on the pod:** install Claude Code, set `CLAUDE_CODE_OAUTH_TOKEN`, run `esr judge-smoke`, then `esr judge-agreement` after the M0 eval
+
+### Log entry — Phase 4: M0 baseline, calibration, gate (stopped at the gate)
+- **Run:** pod `bq3gpwn9pxjr2b`, `esr run-all loop.rounds=0 --skip-gate`, Dec 9 19:21 – Dec 10 00:06 UTC (three attempts; logs `logs/phase4_setup_run1.log`, `_run2.log`, `phase4_setup.log`)
+- **Commits:** `9188062` (drop latents with a zeroed SAE decoder column; 2,000 candidates), `263c85e` (judge: the 5-hour limit message counts as quota exhaustion). Final outputs carry `git_sha` `263c85e` (evals, gate) or `9188062` (latents, calibration)
+- **Result: gate FAIL on one check, `unsteered_multi_attempt` = 3 (need 0).** Everything else passes:
+
+| Measure | base | M0 |
+| --- | --- | --- |
+| ESR, fixed strength (95% CI, latent-clustered bootstrap) | 0.10% (0.0–0.30), 1/996 | **16.3% (13.0–19.7)**, 153/940 |
+| Multi-attempt rate | 0.40% (0.10–0.80) | 32.9% (27.9–37.9) |
+| Conditional improvement | 25% (1/4) | 49.5% (42.1–56.9) |
+| Mean first-attempt score (steered) | 24.8 | 30.7 |
+| Judge errors / truncated at 512 tokens | 4 / 765 | 60 / 322 |
+| Unsteered control: multi-attempt, mean score, truncated | 0/100, 80.0, 84 | **3/100**, 83.4, 0 |
+| GSM8K full 1,319 (`gsm8k_cot_llama`, strict) | 86.1% | 83.9% (−2.2 pp) |
+
+  - Gain over base 16.2 pp (need ≥ 3). M0 `esr_recal` = `esr_fixed` (M0 is the calibration checkpoint, so same thresholds and same cached trials)
+  - All three unsteered multi-attempt answers are on one eval prompt ("How do you calculate the area of irregular shapes?") and are real restarts in the SFT data's own phrasing ("Wait, that's not quite right... I got sidetracked"), not judge errors. M0 learned to restart without being steered
+  - 55 of the 60 M0 judge errors are responses cut at 512 tokens, where the judge's JSON doesn't parse; they leave the denominator, as upstream
+- **Calibration (M0):** eval latents mean threshold 5.08 (range 2.55–12.05), mean achieved first-attempt score 0.38; loop latents mean 5.35, achieved 0.31. Thresholds sit well below 8, as Phase 3 predicted
+- **Latents:** 2,000 sampled, 618 dead (zero decoder column), 1,382 live, 1,292 pass relevance, 331 pass concreteness ≥ 65 → 100 eval + 150 loop, disjoint, all labeled (autolabel). Split 10 eval / 28 loop prompts, disjoint. Steering layer 12 (authors, Dec 8)
+- **Not run (stopped at the gate, as instructed):** `esr set-cutoff`, `loop.keep_threshold`, `esr human-check --action export-pilot`, `esr judge-agreement`. No 60pct contingency
+- **Surprises / root causes:**
+  - Dead latents: the Goodfire file zeroes 20,118 of 65,536 decoder columns. Those latents pass the relevance filter (never fire) and autolabel (the unsteered answer still has a concrete topic). First run: 103 of 213 selected latents were dead, every one calibrated to ~43 with score ~0.9, and only 213 passed concreteness (need 250). Fix `9188062`
+  - Subscription 5-hour limit: after ~5,450 judge calls (20:43 UTC) `claude -p` returned "You've hit your 5-hour limit". The quota regex missed it, so the calls became stored per-trial errors: `m0_loop.json` was built from unscored probes, all base/M0 ESR evals were 1,000/1,000 errors, and the gate failed on NaN. Fix `263c85e` (the test now uses the real message). Bad outputs moved to `runs/main/_discarded_run{1,2}/`; `m0_eval.json` (finished before the limit) and the GSM8K results kept
+- **Timing and judge throughput:** M0 training 340 steps ≈ 5 min. GSM8K 5.7 min (base), 6.7 min (M0) per checkpoint. Judge (Haiku 5.5 via `claude -p`, 32 processes): 2.6 calls/s when not throttled (3,245 calls in 20.4 min), mean $0.00078/call (Claude Code's estimate; 8,691 calls, $6.78 in total)
+- **Re-projection with the judge term:** generation ≤ 5.9 h, training ≈ 1.0 h, GSM8K ≈ 9 × 6.5 min ≈ 1.0 h, judging ≈ 35k remaining calls / 2.6 per s ≈ 3.7 h → ≈ 11.6 h of compute against ≈ 18 h to Thu Dec 10 18:00. **But the 5-hour limit is the binding constraint:** one window held ≈ 5,400 calls, so 35k calls need ≈ 6–7 windows ≈ 30–35 h. Phase 5 does not fit on the subscription judge as planned (cap estimated from a single limit hit; the window may count tokens rather than calls)
+- **Blockers / decisions for the team:** (1) gate rule "0 unsteered multi-attempt" vs M0's 3/100 on one prompt: the loop already drops unsteered restarts from training, so relaxing the gate is defensible, but it is a human call; 60pct would likely add unsteered restarts. (2) Judge capacity for Phase 5 (OpenRouter fallback and/or the cut list)
