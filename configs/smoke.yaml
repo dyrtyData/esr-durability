@@ -61,3 +61,5 @@ human_check:
     Diana: [5, 12]
 bootstrap:
   n_resamples: 500
+analysis:
+  transcript_pair: null            # the pinned main-run trial does not exist in smoke data

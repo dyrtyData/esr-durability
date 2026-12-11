@@ -227,7 +227,8 @@ def fig_tradeoff(cfg, data, out: Path) -> None:
 
 def transcript_pair(cfg, out: Path) -> dict | None:
     """Same (latent, prompt, seed) under M0 and under each arm's final checkpoint. Picks the first triple (sorted)
-    where M0 recovered (improved) and the 0% arm's final checkpoint did not; falls back to any M0 recovery."""
+    where M0 recovered (improved) and the 0% arm's final checkpoint did not; falls back to any M0 recovery.
+    `analysis.transcript_pair: {latent, prompt}` in the config pins a hand-picked trial instead."""
     R, seed = int(cfg.loop.rounds), cfg.loop.seeds[0]
     m0p = cfg.run_dir / "evals" / "m0" / "esr_fixed.jsonl"
     if not m0p.exists():
@@ -244,6 +245,9 @@ def transcript_pair(cfg, out: Path) -> dict | None:
         return None
     pick = next((k for k in rec if "0pct" in finals and k in finals["0pct"]
                  and not (finals["0pct"][k].get("outcome") or {}).get("improved")), rec[0])
+    pinned = (cfg.get("analysis") or {}).get("transcript_pair")
+    if pinned:
+        pick = next(k for k in sorted(m0) if k[0] == pinned["latent"] and k[1] == pinned["prompt"])
     lines = [f"# Transcript pair\n", f"- latent `{pick[0]}` ({m0[pick]['label']}), strength {m0[pick]['strength']}",
              f"- prompt: {pick[1]}", f"- seed: {pick[2]}\n"]
     chosen = {"m0": m0[pick], **{a: f[pick] for a, f in finals.items() if pick in f}}
@@ -281,7 +285,7 @@ def fig_transcript_pair(cfg, pick, chosen: dict, out: Path, width: int = 44, hea
         pre = _wrap(t["response"][:b] if b else t["response"], width)
         post = _wrap(t["response"][b:], width) if b else []
         if post:
-            shown = pre if len(pre) <= head else pre[:head - 3] + [f"[... {len(pre) - head + 1} lines ...]"] + pre[-2:]
+            shown = pre if len(pre) <= head else pre[:3] + [f"[... {len(pre) - head + 1} lines ...]"] + pre[-(head - 4):]
             hl = post[:tail] + ([f"[... {len(post) - tail} more lines]"] if len(post) > tail else [])
         else:
             n = head + tail
@@ -293,7 +297,8 @@ def fig_transcript_pair(cfg, pick, chosen: dict, out: Path, width: int = 44, hea
                 transform=ax.transAxes)
         y = 0.92
         if hl:
-            ax.add_patch(Rectangle((-0.01, y - (len(shown) + len(hl)) * line_h - 0.005), 1.02, len(hl) * line_h,
+            # va="top" text sits in the upper part of its line slot, so the box is raised by a fraction of a line.
+            ax.add_patch(Rectangle((-0.01, y - (len(shown) + len(hl) - 0.3) * line_h), 1.02, len(hl) * line_h,
                                    transform=ax.transAxes, color="#fde9b8", zorder=0))
         for i, line in enumerate(shown + hl):
             ax.text(0, y - i * line_h, line, fontsize=6.5, family="monospace", va="top", transform=ax.transAxes,

@@ -144,3 +144,8 @@ human_check:
 
 bootstrap:
   n_resamples: 10000
+
+analysis:
+  transcript_pair:                 # Chart 3, picked by hand (Dec 11): M0 and 0pct recover, both 30% arms restart and get worse
+    latent: 18428
+    prompt: Explain how to organize a closet.
