@@ -40,17 +40,13 @@ Endogenous Steering Resistance (ESR; McKenzie et al., 2026) is a model's ability
 
 **ESR decays in every arm.** After 2 rounds, ESR falls relative to M0 by 8.1 pp in `0pct` (CI −10.7 to −5.6), 13.0 pp in `30pct-filtered` (−16.3 to −9.7) and 15.2 pp in `30pct-random` (−18.7 to −11.9). No checkpoint restarts on unsteered prompts (0/100 everywhere; M0: 3/100).
 
-**Training on restarts keeps the habit, not the skill.** The 30% arms restart as often as M0 (32–43%), but a restart rarely helps any more (3–10% vs M0's 50%). The `0pct` arm restarts less often but still recovers 42% of the time, and it became harder to derail (steered first-attempt score 30.7 → 36). Training on steered restarts is worse for ESR than not training on them: `30pct-filtered` − `0pct` = −4.9 pp (−7.1 to −2.7).
+**Training on restarts keeps the habit, not the skill.** The 30% arms restart as often as M0 (32–43%), but a restart rarely helps any more (3–10% vs M0's 50%). The `0pct` arm restarts less often but still recovers 42% of the time, and it became harder to derail (steered first-attempt score 30.7 → 36). An example is in Appendix A. Training on steered restarts is worse for ESR than not training on them: `30pct-filtered` − `0pct` = −4.9 pp (−7.1 to −2.7).
 
 **Filtering for correct restarts helps a little.** `30pct-filtered` − `30pct-random`: round 1 (the clean test) **+1.4 pp (−0.2 to +3.2)**; round 2 +2.2 pp (+1.0 to +3.6). Both arms restart equally often in round 1 (+0.1 pp); the filtered arm recovers slightly more often (+3.3 pp, −0.3 to +7.2).
 
-**Capability cost is small.** GSM8K vs M0 after round 2: `0pct` −0.2 pp (−1.8 to +1.5), `30pct-filtered` −1.1 pp (−2.8 to +0.6), `30pct-random` −2.9 pp (−4.7 to −1.1).
+**Capability cost is small** (Appendix B). GSM8K vs M0 after round 2: `0pct` −0.2 pp (−1.8 to +1.5), `30pct-filtered` −1.1 pp (−2.8 to +0.6), `30pct-random` −2.9 pp (−4.7 to −1.1).
 
 **Sensitivity.** Paired between-arm CIs are about ±2 pp wide, so with this evaluation we can detect differences of roughly 3 pp between arms (80% power); smaller effects, such as a possible round-1 filter effect, are not resolved.
-
-![One steered trial at every checkpoint](runs/main/figures/fig3_transcript_pair.png)
-
-*Illustration, chosen by hand, not evidence: "Explain how to organize a closet", steered toward a Windows-hooks latent. M0 and `0pct` say "Wait…", restart and recover (15 → 90, 25 → 92); both 30% arms say "Wait…" and end worse (55 → 10, 92 → 0), the random arm restarting into AutoHotkey code.*
 
 ## 4. Discussion
 
@@ -61,3 +57,13 @@ In one training run per arm, ESR did not survive self-improvement intact: it fel
 ## 5. Attribution
 
 ESR definition, prompts, self-correction data and threshold finder: McKenzie et al. (2026), arXiv:2602.06941; Alex McKenzie clarified the steering layer (12) and the masked-ratio file. SAE: Goodfire. Pipeline code: written by the team with Claude Code (Anthropic) and Codex; design docs in `esr-durability-docs`. Judge: Claude Haiku 5.5 via Claude Code; agreement check by Claude Opus 5.5. Every number above comes from `runs/main/results/summary.json` and `runs/main/evals/*/…summary.json` at commit `b7aa5ea`; `esr analyze loop.rounds=2` regenerates them. Judge spend: $25 (26,561 calls).
+
+## Appendix A. One steered trial at every checkpoint
+
+![One steered trial at every checkpoint](runs/main/figures/fig3_transcript_pair.png)
+
+*Illustration, chosen by hand, not evidence: "Explain how to organize a closet", steered toward a Windows-hooks latent. M0 and `0pct` say "Wait…", restart and recover (15 → 90, 25 → 92); both 30% arms say "Wait…" and end worse (55 → 10, 92 → 0), the random arm restarting into AutoHotkey code.*
+
+## Appendix B. ESR vs GSM8K
+
+![ESR vs GSM8K at every checkpoint](runs/main/figures/fig2_esr_vs_gsm8k.png)
