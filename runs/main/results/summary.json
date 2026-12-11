@@ -58,7 +58,16 @@
       "unsteered.n_multi": 0,
       "gsm8k.acc": 0.8225928733889311,
       "gsm8k.lo": 0.8010483541199475,
-      "gsm8k.hi": 0.8422637400869478
+      "gsm8k.hi": 0.8422637400869478,
+      "filter_minus_random_r1.esr": 0.01440343371256414,
+      "filter_minus_random_r1.esr.lo": -0.0019479562577622547,
+      "filter_minus_random_r1.esr.hi": 0.032018351690961434,
+      "filter_minus_random_r1.multi_attempt_rate": 0.0012106037886395749,
+      "filter_minus_random_r1.multi_attempt_rate.lo": -0.04083610054504791,
+      "filter_minus_random_r1.multi_attempt_rate.hi": 0.04206154189717598,
+      "filter_minus_random_r1.cond_improvement_rate": 0.03332400410486053,
+      "filter_minus_random_r1.cond_improvement_rate.lo": -0.0032199859709284894,
+      "filter_minus_random_r1.cond_improvement_rate.hi": 0.07175670042532611
     },
     {
       "checkpoint": "30pct-filtered-s0-r2",
@@ -300,6 +309,29 @@
           "p_two_sided": 0.0002
         }
       }
+    },
+    "round1_filter_contrast": {
+      "30pct-filtered-minus-30pct-random-s0-r1": {
+        "n_shared_latents": 100,
+        "multi_attempt_rate": {
+          "diff": 0.0012106037886395749,
+          "lo": -0.04083610054504791,
+          "hi": 0.04206154189717598,
+          "p_two_sided": 0.946
+        },
+        "cond_improvement_rate": {
+          "diff": 0.03332400410486053,
+          "lo": -0.0032199859709284894,
+          "hi": 0.07175670042532611,
+          "p_two_sided": 0.073
+        },
+        "esr": {
+          "diff": 0.01440343371256414,
+          "lo": -0.0019479562577622547,
+          "hi": 0.032018351690961434,
+          "p_two_sided": 0.0838
+        }
+      }
     }
   },
   "loop_yields": [
@@ -537,8 +569,8 @@
     }
   },
   "config_hash": "c94664331a67",
-  "git_sha": "d960101f380cc22b0e71bf1b5ae0f704c6b4dd7d",
-  "written_at": "2026-12-10T21:48:01+00:00",
+  "git_sha": "83262d2b833c47c872b364140d2b85c85451b1c4-dirty",
+  "written_at": "2026-12-11T02:59:00+00:00",
   "transcript_pair": {
     "triple": [
       545,
