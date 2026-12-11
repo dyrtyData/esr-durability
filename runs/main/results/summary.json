@@ -568,14 +568,14 @@
       }
     }
   },
-  "config_hash": "c94664331a67",
-  "git_sha": "83262d2b833c47c872b364140d2b85c85451b1c4-dirty",
-  "written_at": "2026-12-11T02:59:00+00:00",
+  "config_hash": "cf7682198612",
+  "git_sha": "f702d562437cdc9e33831f873d3ce4721ca504cf-dirty",
+  "written_at": "2026-12-11T14:46:10+00:00",
   "transcript_pair": {
     "triple": [
-      545,
-      "How do you calculate percentages?",
-      637
+      18428,
+      "Explain how to organize a closet.",
+      173679
     ]
   }
 }
