@@ -67,6 +67,13 @@ def test_full_smoke_run_and_analysis(smoke_cfg):
     out = analyze(smoke_cfg)
     assert (rd / "figures/fig1_esr_trajectories.png").exists() and (rd / "figures/fig2_esr_vs_gsm8k.png").exists()
     assert "30pct-filtered-s0-r2" in out["endpoints"]["esr_final_vs_m0"]
+    # round-1 filter contrast: filtered - random at round 1, paired over latents, also on the filtered r1 CSV row
+    c = out["endpoints"]["round1_filter_contrast"]["30pct-filtered-minus-30pct-random-s0-r1"]
+    esr = {r["checkpoint"]: r["esr_fixed.esr"] for r in out["table"]}
+    assert abs(c["esr"]["diff"] - (esr["30pct-filtered-s0-r1"] - esr["30pct-random-s0-r1"])) < 1e-9
+    row = next(r for r in csv.DictReader(open(rd / "results/summary.csv")) if r["checkpoint"] == "30pct-filtered-s0-r1")
+    assert float(row["filter_minus_random_r1.esr"]) == c["esr"]["diff"]
+    assert out["transcript_pair"] and (rd / "figures/fig3_transcript_pair.png").exists()
     # human check round trip with fake labels that copy the judge
     sheets = H.export_main(smoke_cfg)
     key = {it["item_id"]: it for it in read_jsonl(rd / "human_check/main_key.jsonl")}

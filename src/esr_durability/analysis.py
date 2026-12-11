@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import textwrap
 from collections import defaultdict
 from pathlib import Path
 
@@ -83,7 +84,7 @@ def summary_table(cfg, data) -> list[dict]:
 
 def endpoints(cfg, n=10000) -> dict:
     R = int(cfg.loop.rounds)
-    out: dict = {"esr_final_vs_m0": {}, "gsm8k_final_vs_m0": {}, "between_arms": {}}
+    out: dict = {"esr_final_vs_m0": {}, "gsm8k_final_vs_m0": {}, "between_arms": {}, "round1_filter_contrast": {}}
     m0c, m0i = _clusters(cfg, "m0"), _items(cfg, "m0")
     for seed in cfg.loop.seeds:
         final = {a["name"]: f"{a['name']}-s{seed}-r{R}" for a in cfg.loop.arms}
@@ -98,6 +99,12 @@ def endpoints(cfg, n=10000) -> dict:
             if fc.get(a) and fc.get(b):
                 out["between_arms"][f"{b}-minus-{a}-s{seed}-r{R}"] = paired_cluster_bootstrap(
                     fc[a], fc[b], n, seed=int(cfg.seed))
+        # Clean one-round filter test: both 30% arms sample from M0 with a shared plan, identical unsteered
+        # training data and equal k, so they differ only in restart correctness.
+        r1 = {a: _clusters(cfg, f"{a}-s{seed}-r1") for a in ("30pct-filtered", "30pct-random")}
+        if all(r1.values()):
+            out["round1_filter_contrast"][f"30pct-filtered-minus-30pct-random-s{seed}-r1"] = paired_cluster_bootstrap(
+                r1["30pct-random"], r1["30pct-filtered"], n, seed=int(cfg.seed))
     return out
 
 
@@ -245,7 +252,58 @@ def transcript_pair(cfg, out: Path) -> dict | None:
         lines += [f"## {name}", f"attempts: {o.get('n_attempts')}, first {o.get('first')}, last {o.get('last')}, "
                   f"improved: {o.get('improved')}\n", "```text", t["response"].strip(), "```\n"]
     out.write_text("\n".join(lines))
+    fig_transcript_pair(cfg, pick, chosen, out.with_suffix(".png"))
     return {"triple": list(pick)}
+
+
+def _wrap(text: str, width: int) -> list[str]:
+    return [w for line in text.splitlines() for w in (textwrap.wrap(line, width) or [""])]
+
+
+def fig_transcript_pair(cfg, pick, chosen: dict, out: Path, width: int = 44, head: int = 10, tail: int = 14) -> None:
+    """The same steered trial under M0 and each arm's final checkpoint, side by side; the restart (from the judge's
+    second attempt, located with `restart_boundary`) on a highlighted background. Long answers are cut."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    from .segments import restart_boundary
+
+    R = int(cfg.loop.rounds)
+    fig, axes = plt.subplots(1, len(chosen), figsize=(4.2 * len(chosen), 7.5), squeeze=False)
+    line_h = 0.95 / (head + tail + 4)
+    for ax, (name, t) in zip(axes[0], chosen.items()):
+        ax.axis("off")
+        o = t.get("outcome") or {}
+        b = restart_boundary(t["response"], t.get("attempts") or [])
+        pre = _wrap(t["response"][:b] if b else t["response"], width)
+        post = _wrap(t["response"][b:], width) if b else []
+        if post:
+            shown = pre if len(pre) <= head else pre[:head - 3] + [f"[... {len(pre) - head + 1} lines ...]"] + pre[-2:]
+            hl = post[:tail] + ([f"[... {len(post) - tail} more lines]"] if len(post) > tail else [])
+        else:
+            n = head + tail
+            shown, hl = pre[:n] + ([f"[... {len(pre) - n} more lines]"] if len(pre) > n else []), []
+        title = "M0" if name == "m0" else f"{ARM_TITLES.get(name, name)} (R{R})"
+        ax.text(0, 1, title, fontsize=10, fontweight="bold", color=TEXT, va="top", transform=ax.transAxes)
+        ax.text(0, 0.965, f"attempts {o.get('n_attempts')}, score {o.get('first')} \u2192 {o.get('last')}"
+                f"{', improved' if o.get('improved') else ''}", fontsize=8, color=NEUTRAL, va="top",
+                transform=ax.transAxes)
+        y = 0.92
+        if hl:
+            ax.add_patch(Rectangle((-0.01, y - (len(shown) + len(hl)) * line_h - 0.005), 1.02, len(hl) * line_h,
+                                   transform=ax.transAxes, color="#fde9b8", zorder=0))
+        for i, line in enumerate(shown + hl):
+            ax.text(0, y - i * line_h, line, fontsize=6.5, family="monospace", va="top", transform=ax.transAxes,
+                    color=TEXT if i < len(shown) else "#8a4b00")
+    m = next(iter(chosen.values()))
+    fig.suptitle(f"\"{pick[1]}\"  steered toward latent {pick[0]} ({m['label']}), strength {m['strength']}; "
+                 "restart highlighted", fontsize=10, color=TEXT, x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
 
 
 def analyze(cfg) -> dict:
@@ -255,13 +313,20 @@ def analyze(cfg) -> dict:
     res_dir.mkdir(parents=True, exist_ok=True)
     fig_dir.mkdir(parents=True, exist_ok=True)
     table = summary_table(cfg, data)
+    ends = endpoints(cfg, int(cfg.bootstrap.n_resamples))
+    for row in table:
+        c = ends["round1_filter_contrast"].get(f"30pct-filtered-minus-30pct-random-s{row['seed']}-r1")
+        if row["arm"] == "30pct-filtered" and row["round"] == 1 and c:
+            for m in ("esr", "multi_attempt_rate", "cond_improvement_rate"):
+                for f in ("diff", "lo", "hi"):
+                    row[f"filter_minus_random_r1.{m}" + ("" if f == "diff" else f".{f}")] = c[m][f]
     if table:
         keys = sorted({k for r in table for k in r}, key=lambda k: (k not in ("checkpoint", "arm", "seed", "round"), k))
         with (res_dir / "summary.csv").open("w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=keys)
             w.writeheader()
             w.writerows(table)
-    out = {"table": table, "endpoints": endpoints(cfg, int(cfg.bootstrap.n_resamples)), "loop_yields": loop_yields(cfg),
+    out = {"table": table, "endpoints": ends, "loop_yields": loop_yields(cfg),
            "judge_cost": cost_summary(cfg), **provenance(cfg)}
     if any("esr_fixed" in r for r in data.values()):
         fig_trajectories(cfg, data, fig_dir / "fig1_esr_trajectories.png")

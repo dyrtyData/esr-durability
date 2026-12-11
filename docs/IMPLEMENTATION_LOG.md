@@ -141,3 +141,9 @@ One entry per phase of the structure outline (`esr-durability-docs/planning/04-s
 - **GSM8K round 2 vs M0:** `0pct` −0.2 pp (−1.8, +1.5), filtered −1.1 pp (−2.8, +0.6), random −2.9 pp (−4.7, −1.1)
 - **k:** round 1 = 42 (random arm: 1 of 42 restarts would have passed the filter), round 2 = 4 (filtered arm found only 4 correct restarts sampling its own checkpoint)
 - **Unsteered multi-attempt:** 0/100 at every round-1/2 checkpoint (M0 3/100)
+
+### Log entry — Phase 6: round-1 filter contrast, Chart 3 image (Dec 10)
+- **Scope:** items 1 (`10pct-filtered` arm) and 2 (second seed) dropped: pod stopped, judge 5-hour limit resets 01:00 UTC, after the freeze. Analysis from stored files only
+- **Round-1 filter contrast** (`analysis.endpoints` → `round1_filter_contrast`, paired over 100 eval latents like `between_arms`; also `filter_minus_random_r1.*` columns on the `30pct-filtered-s0-r1` row of `results/summary.csv`): ESR +1.4 pp (−0.2, +3.2), p = 0.08; conditional improvement +3.3 pp (−0.3, +7.2); multi-attempt +0.1 pp (−4.1, +4.2). Small edge for correct restarts in the one clean round, CI includes zero
+- **Chart 3:** `esr analyze` writes `figures/fig3_transcript_pair.png` (M0 and each arm's final checkpoint side by side, restart highlighted) from `evals/*/esr_fixed.jsonl`. The auto-picked trial is weak (M0 goes 4 → 8, repetitive); a better pair is still to be chosen by hand
+- `esr analyze loop.rounds=2`: exit 0; fig1, fig2, fig3 `.md` and all earlier endpoints unchanged. `pytest` 19 passed
