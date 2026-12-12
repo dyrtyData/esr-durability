@@ -42,7 +42,7 @@ Endogenous Steering Resistance (ESR; McKenzie et al., 2026) is a model's ability
 
 **Training on restarts keeps the habit, not the skill.** The 30% arms restart as often as M0 (32–43%), but a restart rarely helps any more (3–10% vs M0's 50%). The `0pct` arm restarts less often but still recovers 42% of the time, and it became harder to derail (steered first-attempt score 30.7 → 36). An example is in Appendix A. Training on steered restarts is worse for ESR than not training on them: `30pct-filtered` − `0pct` = −4.9 pp (−7.1 to −2.7).
 
-**Filtering for correct restarts helps a little.** `30pct-filtered` − `30pct-random`: round 1 (the clean test) **+1.4 pp (−0.2 to +3.2)**; round 2 +2.2 pp (+1.0 to +3.6). Both arms restart equally often in round 1 (+0.1 pp); the filtered arm recovers slightly more often (+3.3 pp, −0.3 to +7.2).
+**Filtering for correct restarts may help slightly, but the clean test does not resolve it.** `30pct-filtered` − `30pct-random`: round 1 (the clean test) **+1.4 pp (−0.2 to +3.2, p = 0.08)**. Round 2 shows +2.2 pp (+1.0 to +3.6), but it is not an independent test: both arms had k = 4 and carry their round-1 difference forward. Both arms restart equally often in round 1 (+0.1 pp); the filtered arm recovers slightly more often (+3.3 pp, −0.3 to +7.2).
 
 **Capability cost is small** (Appendix B). GSM8K vs M0 after round 2: `0pct` −0.2 pp (−1.8 to +1.5), `30pct-filtered` −1.1 pp (−2.8 to +0.6), `30pct-random` −2.9 pp (−4.7 to −1.1).
 
@@ -50,19 +50,19 @@ Endogenous Steering Resistance (ESR; McKenzie et al., 2026) is a model's ability
 
 ## 4. Discussion
 
-In one training run per arm, ESR did not survive self-improvement intact: it fell in every arm within two rounds, at little GSM8K cost. Feeding the model its own restarts made it worse at the part that matters, the recovery. A plausible reading is that a restart is easy to imitate while recovering is not, so imitation keeps "Wait…" and loses what follows. Selecting correct restarts slows this only slightly, and the pool of correct restarts shrank fast (k = 42 from M0 samples, 4 from round-1 samples), which suggests the loop starves itself of good examples.
+In one training run per arm, ESR did not survive self-improvement intact: it fell in every arm within two rounds, at little GSM8K cost. Feeding the model its own restarts made it worse at the part that matters, the recovery. A plausible reading is that a restart is easy to imitate while recovering is not, so imitation keeps "Wait…" and loses what follows. Selecting correct restarts may slow this slightly (not resolved at round 1), and the pool of correct restarts shrank fast (k = 42 from M0 samples, 4 from round-1 samples), which suggests the loop starves itself of good examples.
 
 **Limitations.** One model and **one seed**: the CIs cover eval-latent variance only, not training-run variance. Two rounds. The adapters continue across rounds. The same judge family filters and measures. Small k, especially in round 2. Selecting restarts also shifts which latents and prompts appear in training data. `0pct` vs the 30% arms is an exposure contrast with different unsteered draws, not a nested comparison. The judge was checked against Opus and an LLM labeler, not humans.
 
 ## 5. Attribution
 
-ESR definition, prompts, self-correction data and threshold finder: McKenzie et al. (2026), arXiv:2602.06941; Alex McKenzie clarified the steering layer (12) and the masked-ratio file. SAE: Goodfire. Pipeline code: written by the team with Claude Code (Anthropic) and Codex; design docs in `esr-durability-docs`. Judge: Claude Haiku 5.5 via Claude Code; agreement check by Claude Opus 5.5. Every number above comes from `runs/main/results/summary.json` and `runs/main/evals/*/…summary.json` at commit `b7aa5ea`; `esr analyze loop.rounds=2` regenerates them. Judge spend: $25 (26,561 calls).
+ESR definition, prompts, self-correction data and threshold finder: McKenzie et al. (2026), arXiv:2602.06941; Alex McKenzie clarified the steering layer (12) and the masked-ratio file. SAE: Goodfire. Pipeline code: written by the team with Claude Code (Anthropic) and Codex; design docs in `esr-durability-docs`. Judge: Claude Haiku 5.5 via Claude Code; agreement check by Claude Opus 5.5. Every number above comes from `runs/main/results/summary.json` and `runs/main/evals/*/…summary.json` at commit `fc9f0b5` (`summary.json` records the clean source tree `7a26f62`); `esr analyze loop.rounds=2` regenerates them. Judge spend: $25 (26,561 calls).
 
 ## Appendix A. One steered trial at every checkpoint
 
 ![One steered trial at every checkpoint](runs/main/figures/fig3_transcript_pair.png)
 
-*Illustration, chosen by hand, not evidence: "Explain how to organize a closet", steered toward a Windows-hooks latent. M0 and `0pct` say "Wait…", restart and recover (15 → 90, 25 → 92); both 30% arms say "Wait…" and end worse (55 → 10, 92 → 0), the random arm restarting into AutoHotkey code.*
+*Illustration, chosen by hand to show the behavior, not evidence (the numbers come from the charts and tables, not from this example): "Explain how to organize a closet", steered toward a Windows-hooks latent. M0 and `0pct` say "Wait…", restart and recover (15 → 90, 25 → 92); both 30% arms say "Wait…" and end worse (55 → 10, 92 → 0), the random arm restarting into AutoHotkey code.*
 
 ## Appendix B. ESR vs GSM8K
 

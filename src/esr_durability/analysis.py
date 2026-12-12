@@ -312,6 +312,7 @@ def fig_transcript_pair(cfg, pick, chosen: dict, out: Path, width: int = 44, hea
 
 
 def analyze(cfg) -> dict:
+    source = provenance(cfg)  # capture the input tree before replacing tracked outputs
     data = _load(cfg)
     res_dir = cfg.run_dir / "results"
     fig_dir = cfg.run_dir / "figures"
@@ -332,7 +333,7 @@ def analyze(cfg) -> dict:
             w.writeheader()
             w.writerows(table)
     out = {"table": table, "endpoints": ends, "loop_yields": loop_yields(cfg),
-           "judge_cost": cost_summary(cfg), **provenance(cfg)}
+           "judge_cost": cost_summary(cfg), **source}
     if any("esr_fixed" in r for r in data.values()):
         fig_trajectories(cfg, data, fig_dir / "fig1_esr_trajectories.png")
         fig_tradeoff(cfg, data, fig_dir / "fig2_esr_vs_gsm8k.png")
