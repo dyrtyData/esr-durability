@@ -1,0 +1,30 @@
+@page {
+  size: A4;
+  margin: 15mm 16mm;
+  @top-left { content: 'ESR   /   DURABILITY'; font: bold 8pt Helvetica; color: #00766e; }
+  @bottom-right { content: 'TRACK 4     /     ' counter(page) '   of   ' counter(pages); font: 8pt Helvetica; color: #385069; }
+}
+body { margin: 0; font: 9.8pt/1.23 Helvetica, sans-serif; color: #162e43; }
+h1 { font-size: 21pt; letter-spacing: -.5pt; margin: 0 0 4pt; }
+h2 { font-size: 13pt; color: #00766e; margin: 9pt 0 4pt; }
+p, ul { margin: 0 0 6pt; }
+ul { padding-left: 16pt; }
+li { margin-bottom: 3pt; }
+a, h1 + p { color: #006a65; }
+code { font-size: .88em; }
+figure { margin: 0 0 9pt; text-align: center; }
+img { width: 100%; }
+img[src*="fig2"] { width: 79%; }
+figcaption { color: #41596d; font-size: 9pt; }
+table + figure, h2[id^="appendix-a"], h2[id^="appendix-c"] { break-before: page; }
+table { width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 8pt; }
+th, td { padding: 3pt; vertical-align: top; }
+th { background: #163b50; color: white; text-align: left; }
+tbody tr:nth-child(even) { background: #e7f4f2; }
+table:first-of-type th { white-space: nowrap; }
+table:first-of-type td { white-space: nowrap; }
+table:nth-of-type(2) { font-size: 8.6pt; line-height: 1.16; }
+table:nth-of-type(2) td { padding: 2.5pt; }
+table:nth-of-type(2) th:nth-child(2) { width: 24%; }
+table:nth-of-type(2) th:nth-child(3) { width: 26%; }
+table:nth-of-type(2) th:last-child { width: 36%; }

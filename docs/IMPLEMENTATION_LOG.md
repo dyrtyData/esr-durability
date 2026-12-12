@@ -2,6 +2,17 @@
 
 One entry per phase of the structure outline (`esr-durability-docs/planning/04-structure-outline-esr-durability-experiment.md`). Each entry records when the phase finished, its commits, decisions, deviations from the plan and blockers.
 
+### Log entry — Phase 7: write-up and PDF (2026-12-12 14:09 UTC)
+- **Baseline:** `559b348`; frozen results `fc9f0b5`, analysis source `7a26f62`. No new runs. Appendix C traces 13 design decisions to the outline, phase records and commits. PR #1 scaffolding and planning are separated from hackathon work.
+- **Evidence:** checked eight checkpoint rows and chart inputs (fixed ESR, both components and intervals, GSM8K and Wilson bounds), paired endpoint values and six training summaries. Aggregate yields omit `kept_row_indices`; all shared fields agree. Figure 3 uses the pinned trial and scores in `fig3_transcript_pair.md`, not aggregate rates. Judge checks and early cutoff counts come from the Phase 4, pilot and Phase 5 records.
+- **Corrections:** Random R2 had 0 restarts among 99 valid unsteered answers (100 attempted), qualifying the Phase 5 shorthand. Four of 205 preliminary restarts reached 80, not necessarily the full improvement rule. The paired round-1 filter CI includes zero; the cumulative result is not a replication. Sensitivity estimates distinguish independent M0-like precision from the paired interval.
+- **Build from repo root:** `pandoc -t html5 --wrap=none RESULTS.md | DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib uv run --no-project --with weasyprint==70.0 weasyprint -e utf-8 -s docs/results.css - RESULTS.pdf` (Pandoc 3.7.0.2; Homebrew Pango, no TeX). Poppler rendered all pages; checked section boundaries, UTF-8 text and exact embedded RGB equality for all three frozen PNGs. Zoom for transcript detail.
+- **Outline handoff:**
+  - [x] `RESULTS.md` main text two pages; `RESULTS.pdf` renders, A/B on page 3 and C on page 4.
+  - [x] Appendix C: original design, actual run, reasons and full-resource priorities.
+- **Verification:** 19 CPU tests passed. Rebuilt `figures/` with `esr analyze loop.rounds=2 run_dir=<scratch>` from copies of the committed eval and arm directories overlaid with the frozen raw trials. `diff -qr` found no differences. No judge ledger in scratch; cost figures come from the committed summary only.
+- **Open:** human review, submission and release tag.
+
 ### Log entry — Phase 1: Codebase and environment (adopted from PR #1)
 - **Completed:** 2026-12-07 (verified); code written 2026-12-05, before the Dec 7 kickoff
 - **Commits:** `73b852a` (pipeline), `873a04e` (onboarding doc, `scripts/gpu_smoke.py`), `821cc9a` (README)
