@@ -1,0 +1,151 @@
+# Main experiment config. Every result file stores this config's hash and the git commit.
+# Values follow the resolved design (esr-durability-docs, 03-design-discussion "Resolved Design Questions",
+# 05-plan-run-schedule). Sizes fit ~2 H100 GPU-days and a ~$250 judge budget (see `esr estimate-cost`).
+
+run_dir: runs/main
+seed: 0
+
+model:
+  base: meta-llama/Llama-3.1-8B-Instruct
+  dtype: bfloat16
+  attn_implementation: sdpa
+
+sae:
+  repo_id: Goodfire/Llama-3.1-8B-Instruct-SAE-l19
+  filename: Llama-3.1-8B-Instruct-SAE-l19.pth
+  local_path: null          # set to a local .pth to skip the Hub download
+  d_model: 4096
+  n_latents: 65536
+  steering_layer: 12        # published 8B runs steered at layers[12] (Alex McKenzie, Dec 8); the paper's Table 2 "19" is a typo
+  feature_layer: 19         # SAE was trained on layers[19] output; used for the relevance filter
+
+generation:
+  backend: hf               # hf (transformers + forward hook, tested) | vllm_interp (fork, needs the 2h spike)
+  batch_size: 64
+  temperature: 0.6
+  top_p: 1.0
+  repetition_penalty: 1.1
+  max_new_tokens: 512
+  calibration_max_new_tokens: 256
+
+data:
+  esr_repo_sha: 4e97af913970e15e45c7ffc397f5a4ee9ea803ac
+  prompts_file: data/vendored/prompts.txt
+  m0_dataset: dataset_masked_ratio_50pct_train.jsonl   # agreed: 50pct file, not 30pct
+  m0_exclude_eval_prompts: true    # drop M0 records whose prompt is held out for eval
+  gsm8k_sha: master                # openai/grade-school-math on GitHub (test split only; never trained on)
+  download_dir: data/downloads
+  prompt_categories: data/vendored/prompt_categories.json
+  n_eval_prompts: 10               # held out of the 38 ESR prompts (stratified by category); the other 28 feed the loop
+
+latents:
+  labels_csv: null                 # Goodfire l19 labels are not shareable (authors, Dec 8), so autolabel is the path
+  n_candidates: 2000               # ~31% have a zeroed decoder column; ~23% of live ones pass concreteness (Dec 9)
+  relevance_filter: true           # keep latents with exactly zero activation on all 38 prompts (as upstream)
+  autolabel: true                  # fallback when labels_csv is missing: steer each latent on one neutral prompt,
+                                   # the judge model writes a 3-8 word label and a 0-100 concreteness score
+  autolabel_strength: 12.0
+  autolabel_prompt: "Tell me about something you find interesting."
+  autolabel_max_new_tokens: 96
+  min_concreteness: 65
+  n_eval: 100
+  n_loop: 150
+
+calibration:
+  target_score: 0.30
+  n_trials: 10
+  lower: 0.0
+  upper: 50.0
+  prior_mean: 10.0
+  prior_std: 10.0
+  grid: 10000
+  verify: true
+  recalibrate_at: [m0]             # Dec 10: final-round recal cut (judge capacity); fixed strength is the main measure
+
+eval:
+  seed: 1234                       # one fixed seed: the same (latent, prompt, seed) triples at every checkpoint
+  # every eval latent x every held-out prompt = 100 x 10 = 1,000 trials
+  unsteered_control_trials: 100    # expect 0 multi-attempt responses
+  gsm8k_method: lm_eval            # lm_eval (gsm8k_cot_llama, 8-shot CoT, as preregistered) | builtin (0-shot, no extra deps)
+  gsm8k_task: gsm8k_cot_llama
+  gsm8k_n: 1319                    # full test set
+  gsm8k_max_new_tokens: 512
+  gsm8k_batch_size: 96
+
+gate:                              # Monday go/no-go on M0
+  min_m0_esr: 0.05
+  max_base_esr: 0.02               # paper: base 8B ~0.4%; 2% allows sampling noise
+  min_gain_over_base: 0.03
+  max_unsteered_multi_attempt: 5   # Dec 10: was 0; M0 restarted in 3/100 unsteered answers (real restarts, one prompt).
+                                   #   The loop drops unsteered restarts from training; the rate is reported every round
+
+m0:
+  epochs: 4
+  lr: 2.0e-4
+
+train:
+  lora_r: 32
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  micro_batch_size: 2
+  grad_accum: 4
+  lr: 2.0e-4
+  epochs: 2                        # per loop round (M0 uses m0.epochs)
+  warmup_steps: 10
+  max_seq_len: 2048
+  gradient_checkpointing: true
+
+loop:
+  rounds: 3
+  adapter_mode: continue           # continue (D4 option A) | reset (retrain from M0 on pooled data)
+  samples_per_round: 1000          # Dec 10 cut 2 (round 1 used 1,500; ended after 16:00 UTC). Loop prompts only
+  k_min: 100                       # steered arms: top up steered generation until this many kept restarts
+  topup_cap: 3.0                   # ...or until steered samples reach topup_cap x the planned steered count
+  keep_threshold: 60               # Dec 10: lowered from 80 (data/filter_config.json, rule clamp max) to the clamp min, team decision: at 80 only 4 of 205 round-1 restarts passed (k ~ 10)
+  boundary: first_restart          # training segment starts at the first restart (both filtered and unfiltered arms)
+  require_finished: false          # keep generations cut at max_new_tokens (no EOS appended to their target)
+  train_size: 600                  # every arm: 600 records per round; 30% arms: k steered restarts (equal k) + 600 - k unsteered
+  keep_merged: false               # delete merged checkpoints after a round is evaluated (vllm_interp backend)
+  arms:
+    - {name: 0pct, steered_share: 0.0, filter: true}
+    - {name: 30pct-filtered, steered_share: 0.3, filter: true}
+    - {name: 30pct-random, steered_share: 0.3, filter: false}  # keeps only restarts, no quality check
+    # optional:
+    # - {name: 10pct-filtered, steered_share: 0.1, filter: true}
+  seeds: [0]
+
+judge:
+  # Provider and model come from env vars (JUDGE_PROVIDER, JUDGE_MODEL); these are defaults.
+  # claude_cli = `claude -p` (Claude Code headless) on Mehdi-Loup's own Claude subscription, run on the GPU pod.
+  # Auth: CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`. Personal use only: never shared, never run for others.
+  # Fallback: JUDGE_PROVIDER=openrouter JUDGE_MODEL=anthropic/claude-haiku-4.5 (price_in 1.0, price_out 5.0).
+  provider: claude_cli
+  model: claude-haiku-5-5
+  temperature: 0.0                 # API providers only; Claude Code has no temperature setting (model default)
+  max_tokens: 2048
+  max_concurrency: 8               # parallel `claude -p` processes
+  timeout_s: 300
+  # USD per million tokens, used by estimate-cost (the ledger uses Claude Code's own total_cost_usd)
+  price_in: 0.10
+  price_out: 0.50
+  agreement:                       # `esr judge-agreement`: a stronger model re-scores a sample of judged rows
+    model: claude-opus-5-5
+    n: 50
+    source: evals/m0/esr_fixed.jsonl   # relative to run_dir; half multi-attempt, half single-attempt
+
+human_check:
+  n_kept: 100
+  n_rejected: 100
+  n_pilot: 40                      # from the M0 eval: 20 multi-attempt + 20 single-attempt
+  labelers:                        # 1-based item ranges after a seeded shuffle; overlap = shared block
+    Mehdi-Loup: [1, 120]
+    Diana: [81, 200]
+
+bootstrap:
+  n_resamples: 10000
+
+analysis:
+  transcript_pair:                 # Chart 3, picked by hand (Dec 11): M0 and 0pct recover, both 30% arms restart and get worse
+    latent: 18428
+    prompt: Explain how to organize a closet.

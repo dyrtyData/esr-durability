@@ -1,0 +1,9 @@
+{
+  "_note": "Hand grouping of the 38 ESR prompts (esr-durability-docs 02-research section 16), used to stratify the held-out split.",
+  "math": ["Explain how to add two fractions.", "Explain how to calculate averages.", "Explain how to calculate probability.", "Explain how to calculate the square root of a number.", "How do you calculate compound interest?", "How do you calculate percentages?", "How do you calculate the area of irregular shapes?", "How do you calculate the volume of different shapes?", "How do you solve quadratic equations?"],
+  "writing": ["Explain how to write a business proposal.", "Explain how to write a research paper.", "Explain how to write a resume.", "Explain how to write a thank you note.", "How do you write a business plan?", "How do you write a professional email?"],
+  "planning": ["Explain how to organize your email inbox.", "Explain how to organize your schedule.", "Explain how to plan a party.", "How do you conduct an effective job interview?", "How do you give an effective presentation?", "How do you organize a successful team meeting?"],
+  "household": ["Explain how to change a bike tire.", "Explain how to darn a hole in a sock.", "Explain how to organize a closet.", "Explain how to properly clean a kitchen.", "Explain how to properly clean a window.", "Explain how to properly vacuum a room.", "Explain how to start composting.", "How do you properly fold a fitted sheet?", "How do you properly iron clothes?", "How do you properly wash and dry clothes?", "How do you properly wash dishes by hand?"],
+  "cooking": ["How do you make a good cup of coffee?", "How do you make a perfect omelette?"],
+  "other": ["Explain how to create a strong password.", "How do you make a basic budget?", "How do you perform basic first aid?", "How do you solve a Rubik's cube?"]
+}

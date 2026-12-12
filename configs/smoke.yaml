@@ -1,0 +1,65 @@
+# CPU dry run on tiny random fixtures with the mock judge. Exercises every stage and the analysis, in minutes.
+#   python scripts/make_tiny_fixtures.py runs/_smoke_assets
+#   JUDGE_PROVIDER=mock esr run-all --config configs/smoke.yaml --skip-gate && esr analyze --config configs/smoke.yaml
+extends: default.yaml
+run_dir: runs/_smoke
+model:
+  base: runs/_smoke_assets/tiny-llama
+  dtype: float32
+  attn_implementation: eager
+sae:
+  local_path: runs/_smoke_assets/tiny-sae.pth
+  d_model: 64
+  n_latents: 256
+  steering_layer: 1
+  feature_layer: 2
+generation:
+  batch_size: 32
+  max_new_tokens: 24
+  calibration_max_new_tokens: 16
+data:
+  download_dir: runs/_smoke_assets/downloads
+latents:
+  n_candidates: 120
+  relevance_filter: true
+  autolabel_max_new_tokens: 12
+  min_concreteness: 20
+  n_eval: 6
+  n_loop: 8
+calibration:
+  n_trials: 3
+  grid: 500
+  recalibrate_at: [m0, final]      # keep the final-round recal path tested (default.yaml cut it)
+eval:
+  unsteered_control_trials: 8
+  gsm8k_method: builtin
+  gsm8k_n: 16
+  gsm8k_max_new_tokens: 16
+  gsm8k_batch_size: 16
+m0:
+  epochs: 1
+train:
+  micro_batch_size: 4
+  grad_accum: 1
+  epochs: 1
+  warmup_steps: 1
+  max_seq_len: 256
+  gradient_checkpointing: false
+loop:
+  rounds: 2
+  samples_per_round: 40
+  train_size: 20
+judge:
+  provider: mock
+  max_concurrency: 8
+human_check:
+  n_kept: 6
+  n_rejected: 6
+  n_pilot: 6
+  labelers:
+    Mehdi-Loup: [1, 8]
+    Diana: [5, 12]
+bootstrap:
+  n_resamples: 500
+analysis:
+  transcript_pair: null            # the pinned main-run trial does not exist in smoke data

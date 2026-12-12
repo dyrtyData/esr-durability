@@ -1,0 +1,15 @@
+{
+  "checkpoint": "30pct-random-s0-r2",
+  "kind": "gsm8k",
+  "method": "lm_eval:gsm8k_cot_llama:strict-match",
+  "n": 1319,
+  "n_correct": 1069,
+  "accuracy": 0.8104624715693708,
+  "wilson": [
+    0.7884205536645316,
+    0.830701191524008
+  ],
+  "config_hash": "40a94e8176e3",
+  "git_sha": "c8883d048e6a4cf6de93b01f23361f9780bbea94",
+  "written_at": "2026-12-10T21:11:39+00:00"
+}

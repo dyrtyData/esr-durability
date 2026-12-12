@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+*.egg-info/
+# large / regenerable artifacts
+data/downloads/
+runs/**/adapter/
+runs/**/*.sqlite
+runs/**/*.sqlite-*
+runs/_smoke*/
+.pytest_cache/
+runs/gpu_smoke/

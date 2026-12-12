@@ -1,0 +1,15 @@
+{
+  "checkpoint": "base",
+  "kind": "gsm8k",
+  "method": "lm_eval:gsm8k_cot_llama:strict-match",
+  "n": 1319,
+  "n_correct": 1136,
+  "accuracy": 0.8612585291887794,
+  "wilson": [
+    0.8415516467588541,
+    0.8788671849440498
+  ],
+  "config_hash": "8514723180fe",
+  "git_sha": "91880624186a45800757aa061be961d616698aac",
+  "written_at": "2026-12-09T22:10:01+00:00"
+}

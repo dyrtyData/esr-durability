@@ -1,0 +1,49 @@
+{
+  "n_trials": 100,
+  "n_valid": 100,
+  "n_multi": 3,
+  "n_improved": 2,
+  "multi_attempt_rate": 0.03,
+  "cond_improvement_rate": 0.6666666666666666,
+  "esr": 0.02,
+  "mean_first_score": 83.38,
+  "checkpoint": "m0",
+  "mode": "unsteered",
+  "kind": "control",
+  "bootstrap": {
+    "multi_attempt_rate": {
+      "point": 0.03,
+      "lo": 0.0,
+      "hi": 0.0673076923076923
+    },
+    "cond_improvement_rate": {
+      "point": 0.6666666666666666,
+      "lo": 0.0,
+      "hi": 1.0
+    },
+    "esr": {
+      "point": 0.02,
+      "lo": 0.0,
+      "hi": 0.05154639175257732
+    }
+  },
+  "wilson_esr": [
+    0.005501852234968185,
+    0.07001316294199365
+  ],
+  "wilson_multi": [
+    0.010254338223414816,
+    0.08452078080402699
+  ],
+  "n_judge_errors": 0,
+  "n_truncated": 0,
+  "judge": {
+    "provider": "claude_cli",
+    "model": "claude-haiku-5-5",
+    "temperature": null,
+    "max_tokens": 2048
+  },
+  "config_hash": "8514723180fe",
+  "git_sha": "263c85e7e0c5c4f8e28f64006e513d86354d45c8",
+  "written_at": "2026-12-10T00:06:24+00:00"
+}
