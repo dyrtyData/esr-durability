@@ -2,6 +2,8 @@
 
 **Does self-correction survive self-improvement?** Brazil Alignment Hackathon 2026, Track 4.
 
+[Silent 3-minute animation](presentation/esr-durability.mp4?raw=true) | [Narration script](presentation/voiceover.md) | [Preview](presentation/esr-video-preview.png) | [Animation source](presentation/)
+
 We start from Llama-3.1-8B-Instruct fine-tuned to self-correct (M0) and run 3 rounds of self-training (sample, filter
 with a frozen LLM judge, LoRA fine-tune on the kept answers). The share of steered prompts in the loop varies by arm.
 After every round we measure Endogenous Steering Resistance (ESR, [McKenzie et al.](https://arxiv.org/abs/2602.06941))
