@@ -9,6 +9,20 @@ with a frozen LLM judge, LoRA fine-tune on the kept answers). The share of steer
 After every round we measure Endogenous Steering Resistance (ESR, [McKenzie et al.](https://arxiv.org/abs/2602.06941))
 at a fixed steering strength, plus GSM8K accuracy.
 
+## Result and limitations
+
+**Result (2 of the 3 planned rounds, seed 0):** ESR fell in all three arms. From M0's 16.3% (95% CI 13.0-19.7) it
+reached 8.2% (0pct), 3.3% (30pct-filtered) and 1.1% (30pct-random) after round 2. The models trained on restarts
+still restarted often, but their restarts rarely improved the answer (10.3% and 2.7% improvement given a restart,
+against 41.5% for 0pct). GSM8K stayed within 2.9 pp of M0. This is a negative result: in this setup, selecting
+better restarts did not preserve self-correction.
+
+**Limitations.** One model, one seed, two rounds (round 3 was cut when the judge quota ran out). The filtered vs
+random comparison in the matched first round is unresolved (+1.4 pp, 95% CI -0.2 to +3.2, p = 0.08), and the
+restart-example floor was missed (42 then 4 per arm, not 100). The judge that selected the training answers also
+scored the evaluation, and only a 50-row Opus check and a 40-row LLM pilot validated it, with no human labels.
+Appendix C of [`RESULTS.md`](RESULTS.md) lists every deviation from the preregistered design and why.
+
 The design is preregistered in `esr-durability-docs` (`03-design-discussion` and `04-structure-outline`).
 `configs/default.yaml` encodes it.
 
